@@ -15,13 +15,13 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: ae9894a33a424ad9be5ffa6c13d595101805a008
+          ref: d961735714eca0f30c89fe9e5f049e2acca175c5
           fetch-depth: 0
       - name: Clean Jekyll and canonical validators
         shell: bash
         run: |
           set -euo pipefail
-          test "$(git rev-parse HEAD)" = 'ae9894a33a424ad9be5ffa6c13d595101805a008'
+          test "$(git rev-parse HEAD)" = 'd961735714eca0f30c89fe9e5f049e2acca175c5'
           export GEM_HOME="$(ruby -e 'puts Gem.user_dir')"
           export PATH="$GEM_HOME/bin:$PATH"
           gem install --user-install jekyll -v 4.3.4 --no-document
@@ -40,7 +40,7 @@ jobs:
           from pathlib import Path
           from html.parser import HTMLParser
           base='57cbf338df2088c3755b1a8cfd28d18264db3662'
-          head='ae9894a33a424ad9be5ffa6c13d595101805a008'
+          head='d961735714eca0f30c89fe9e5f049e2acca175c5'
           R={'en':'/insights/what-a-premium-website-really-means-for-a-service-business/','ru':'/ru/insights/chto-znachit-premialnyy-sayt-dlya-servisnogo-biznesa/'}
           assets={'assets/img/insights/article12-premium-website-quality-hero.webp':('cfa01ae4ab926b1853ad5c790b11109da22ef5b5bc02b7a2f99796ec2ffc8241',151352,'ddbb2fa5da8b47ceaa88cd67c16e32bad2c58fe2'),'assets/img/insights/article12-premium-website-quality-og.png':('a949e44b0edaef1870f26bfcef84c172b4462ac55a9f33ef54aa89b8228b4a73',938647,'e6df67d27845a6ae22fbd98dd761babcd1b51437')}
           article_paths={r.strip('/')+'/index.html' for r in R.values()}
@@ -166,7 +166,7 @@ jobs:
            const fit=[...document.querySelectorAll('.p12__assembly,.p12__layer,.p12__inspect div,.p12__gate,.p12__matrix,.p12__pair,.p12__fragment,.p12__metric,.p12__audit,.p12__score,.p12__audit-table,.home-footer-golden-r3__cta')].every(e=>{const r=e.getBoundingClientRect();return r.left>=-1&&r.right<=innerWidth+1&&e.scrollWidth<=e.clientWidth+2});
            const words=[];for(const cell of t.querySelectorAll('tbody th')){const b=cell.getBoundingClientRect(),node=cell.firstChild;for(const m of node.textContent.matchAll(/\S+/gu)){const r=document.createRange();r.setStart(node,m.index);r.setEnd(node,m.index+m[0].length);const boxes=[...r.getClientRects()];if(boxes.length!==1||boxes.some(x=>x.left<b.left-1||x.right>b.right+1))words.push(m[0]);}}
            const before=[...document.querySelectorAll('[data-before]')].reduce((n,e)=>n+Number(e.dataset.before),0),after=[...document.querySelectorAll('[data-after]')].reduce((n,e)=>n+Number(e.dataset.after),0);
-           return {lang:document.documentElement.lang,overflow:document.documentElement.scrollWidth-document.documentElement.clientWidth,fit,rows:t.querySelectorAll('tbody tr').length,cols:t.querySelectorAll('thead th').length,gates:document.querySelectorAll('.p12__gate').length,layers:document.querySelectorAll('.p12__layer').length,pairs:document.querySelectorAll('.p12__fragment').length,before,after,sticky:getComputedStyle(th).position,scroll:t.scrollWidth-t.clientWidth,region:tr.width,neighbor:tr.width-th.getBoundingClientRect().width,words,hero:img.complete&&img.naturalWidth===1672&&img.naturalHeight===941&&getComputedStyle(img).objectFit==='contain'&&Math.abs(ir.width/ir.height-1672/941)<.025&&fr.left>=-1&&fr.right<=innerWidth+1&&!!img.alt,cta:document.querySelectorAll('.home-footer-golden-r3__cta').length===1&&document.querySelectorAll('.insight-v2-article-cta').length===0&&action.getAttribute('href')===(lang==='ru'?'/ru':'')+'/contact/#project-intake',author:document.querySelector('[data-author-type]')?.dataset.authorType};
+           return {lang:document.documentElement.lang,overflow:document.documentElement.scrollWidth-document.documentElement.clientWidth,fit,rows:t.querySelectorAll('tbody tr').length,cols:t.querySelectorAll('thead th').length,gates:document.querySelectorAll('.p12__gate').length,layers:document.querySelectorAll('.p12__layer').length,pairs:document.querySelectorAll('.p12__fragment').length,before,after,sticky:getComputedStyle(th).position,scroll:t.scrollWidth-t.clientWidth,region:tr.width,evidenceWidth:t.querySelector('thead th:last-child').getBoundingClientRect().width,conditionWidth:t.querySelector('thead th:nth-child(2)').getBoundingClientRect().width,neighbor:tr.width-th.getBoundingClientRect().width,words,hero:img.complete&&img.naturalWidth===1672&&img.naturalHeight===941&&getComputedStyle(img).objectFit==='contain'&&Math.abs(ir.width/ir.height-1672/941)<.025&&fr.left>=-1&&fr.right<=innerWidth+1&&!!img.alt,cta:document.querySelectorAll('.home-footer-golden-r3__cta').length===1&&document.querySelectorAll('.insight-v2-article-cta').length===0&&action.getAttribute('href')===(lang==='ru'?'/ru':'')+'/contact/#project-intake',author:document.querySelector('[data-author-type]')?.dataset.authorType};
           },lang)}
           (async()=>{
            for(const [name,engine] of [['chromium',chromium],['webkit',webkit]]){
@@ -177,7 +177,7 @@ jobs:
               check(res?.status()===200,l+' HTTP');check(s.lang===lang&&s.author==='organization'&&s.cta,l+' locale single CTA');
               check(s.overflow<=2&&s.fit,l+' no overflow',JSON.stringify(s));check(s.rows===8&&s.cols===3&&s.gates===6&&s.layers===8&&s.pairs===6&&s.before===4&&s.after===15,l+' content math parity');
               check(s.sticky==='sticky'&&s.neighbor>=45&&s.words.length===0,l+' criterion and neighbor',JSON.stringify(s));check(s.region>=759?s.scroll<=2:s.scroll>0,l+' conditional horizontal scroll',JSON.stringify(s));
-              check(s.hero,l+' decoded full aspect Hero');check(errors.length===0,l+' runtime',errors.join('|'));
+              check(s.evidenceWidth>=280&&s.conditionWidth>=200,l+' balanced evidence/condition columns',JSON.stringify(s));check(s.hero,l+' decoded full aspect Hero');check(errors.length===0,l+' runtime',errors.join('|'));
               if(w===390||w===1440){
                const prefix=out+'/'+name+'-'+lang+'-'+w;
                check(await p.evaluate(()=>scrollY===0),l+' initial scroll');await p.screenshot({path:prefix+'-initial.png'});
@@ -208,7 +208,7 @@ jobs:
               for(const [scale,w] of [[1.25,320],[1.5,320],[1.25,390],[1.5,390],[1.5,430]]){
                const {ctx,p}=await load(browser,lang,w);
                await p.evaluate(scale=>{const es=[...document.querySelectorAll('.insight-v2-article h1,.insight-v2-article h2,.insight-v2-article h3,.insight-v2-article p,.insight-v2-article li,.insight-v2-article th,.insight-v2-article td,.p12 strong,.p12 small,.p12 b,.p12 figcaption')],sizes=es.map(e=>parseFloat(getComputedStyle(e).fontSize));es.forEach((e,i)=>e.style.setProperty('font-size',sizes[i]*scale+'px','important'));},scale);
-               const s=await geometry(p,lang);check(s.overflow<=2&&s.fit&&s.words.length===0&&s.neighbor>=45&&s.hero,name+'/'+lang+' scale '+scale+' '+w,JSON.stringify(s));
+               const s=await geometry(p,lang);check(s.overflow<=2&&s.fit&&s.words.length===0&&s.neighbor>=45&&s.evidenceWidth>=280&&s.conditionWidth>=200&&s.hero,name+'/'+lang+' scale '+scale+' '+w,JSON.stringify(s));
                if(scale===1.5)await p.locator('.p12__scroll').screenshot({path:out+'/'+name+'-'+lang+'-'+w+'-rubric-scale150.png'});await ctx.close();
               }
               const {ctx,p,res}=await load(browser,lang,320,{javaScriptEnabled:false});const s=await geometry(p,lang);check(res?.status()===200&&s.rows===8&&s.gates===6&&s.scroll>0&&s.fit&&s.overflow<=2&&s.hero&&s.cta,name+'/'+lang+' no JS',JSON.stringify(s));await ctx.close();
@@ -233,7 +233,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          dest='agent/insights-f2-article12-compiled-20261201'
+          dest='agent/insights-f2-article12-balanced-compiled-20261201'
           if git ls-remote --heads origin "refs/heads/$dest" | grep -q .; then echo 'Immutable branch exists; refusing overwrite'; exit 1; fi
           tmp="$(mktemp -d)"
           cp -a _site/. "$tmp/"
@@ -246,7 +246,7 @@ jobs:
           find . -mindepth 1 -maxdepth 1 ! -name .git -exec rm -rf -- {} +
           cp -a "$tmp"/. .
           git add -A
-          git commit -m 'preview: Article12 compiled Jekyll from ae9894a33a424ad9be5ffa6c13d595101805a008'
+          git commit -m 'preview: Article12 compiled Jekyll from d961735714eca0f30c89fe9e5f049e2acca175c5'
           git push origin "HEAD:refs/heads/$dest"
           echo "F2_COMPILED_SHA=$(git rev-parse HEAD)"
       - name: Confirm live HTTP noindex and bytes

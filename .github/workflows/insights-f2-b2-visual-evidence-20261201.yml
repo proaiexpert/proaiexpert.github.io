@@ -1,0 +1,72 @@
+name: F2-B2 clean browser comparison captures
+on:
+  push:
+    branches:
+      - qa/insights-f2-article12-20261201
+    paths:
+      - .github/workflows/insights-f2-b2-visual-evidence-20261201.yml
+permissions:
+  contents: read
+jobs:
+  captures:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: fa58a40adf9456a3555ba971ca2242708a46aaa2
+          fetch-depth: 0
+      - name: Exact immutable comparison captures, no CSS override
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = fa58a40adf9456a3555ba971ca2242708a46aaa2
+          git worktree add --detach /tmp/b2-before e19f65538911823d7227a2ad31284980b7e1ce59
+          npm install --prefix /tmp/b2pw --no-audit --no-fund --no-save playwright@1.56.1
+          npx --prefix /tmp/b2pw playwright install --with-deps chromium webkit
+          mkdir -p /tmp/b2-clean
+          cat >/tmp/b2-clean.cjs <<'JS'
+          const {chromium,webkit}=require('/tmp/b2pw/node_modules/playwright');
+          const fs=require('fs');
+          const roots={before:'https://786d4016.proaiexpert-github-io.pages.dev',after:'https://136dbe2b.proaiexpert-github-io.pages.dev'};
+          const routes={en:'/insights/what-a-premium-website-really-means-for-a-service-business/',ru:'/ru/insights/chto-znachit-premialnyy-sayt-dlya-servisnogo-biznesa/'};
+          (async()=>{let n=0;
+           for(const [name,engine] of [['chromium',chromium],['webkit',webkit]]){
+            const browser=await engine.launch({headless:true});
+            for(const [lang,route] of Object.entries(routes)){
+             for(const w of [390,1440]){
+              for(const [version,base] of Object.entries(roots)){
+               const ctx=await browser.newContext({viewport:{width:w,height:w<500?844:900},hasTouch:w<500,reducedMotion:'reduce'});
+               const p=await ctx.newPage();
+               const res=await p.goto(base+route,{waitUntil:'load',timeout:45000});
+               if(res?.status()!==200)throw Error('HTTP '+version);
+               const expected=fs.readFileSync((version==='before'?'/tmp/b2-before':process.cwd())+route+'index.html','utf8');
+               if(await res.text()!==expected)throw Error('actual HTTP content mismatch '+version+'/'+lang);
+               await p.evaluate(()=>document.fonts.ready);
+               await p.evaluate(()=>window.scrollTo({top:0,left:0,behavior:'instant'}));await p.waitForTimeout(200);
+               if(await p.evaluate(()=>scrollY)!==0)throw Error('page did not reset');
+               for(let i=0;i<3;i++){
+                const el=p.locator('.p12__pair').nth(i);
+                const box=await el.evaluate(e=>{const r=e.getBoundingClientRect();return {x:Math.floor(r.x+scrollX),y:Math.floor(r.y+scrollY),width:Math.ceil(r.width),height:Math.ceil(r.height)}});
+                if(box.y<800)throw Error('unexpected target position');
+                const out='/tmp/b2-clean/'+version+'-'+name+'-'+lang+'-'+w+'-pair'+(i+1)+'.png';
+                await p.screenshot({path:out,fullPage:true,clip:box,animations:'disabled',timeout:45000});
+                n++;
+               }
+               await ctx.close();
+              }
+             }
+            }
+            await browser.close();
+           }
+           console.log('F2_B2_CLEAN_CAPTURE_COUNT',n,'exact live HTML, same viewport, no style overrides');
+          })().catch(e=>{console.error(e);process.exitCode=1});
+          JS
+          node /tmp/b2-clean.cjs
+      - name: Upload clean actual live comparisons
+        uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: f2-b2-clean-live-before-after
+          path: /tmp/b2-clean/*.png
+          if-no-files-found: error

@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import argparse
+from html.parser import HTMLParser
 import json
 import re
 import sys
@@ -73,6 +74,167 @@ def author_registry(text: str) -> dict[str, dict[str, str]]:
                     localized[f"name_{lang}"] = name
         result[key] = localized
     return result
+
+
+# footer_cta is an explicit top-level block mapping of plain text scalars.
+# Keep this validator stdlib-only, like the existing registry parser. Reject
+# unsupported YAML forms instead of guessing at their meaning or falling back.
+def footer_scalar(raw: str) -> str:
+    raw = raw.strip()
+    if raw.startswith('"'):
+        value, end = json.JSONDecoder().raw_decode(raw)
+        rest = raw[end:].strip()
+    elif raw.startswith("'"):
+        match = re.match(r"'((?:[^']|'')*)'", raw)
+        if not match:
+            raise ValueError("unterminated single-quoted scalar")
+        value = match.group(1).replace("''", "'")
+        rest = raw[match.end():].strip()
+    else:
+        value = re.split(r"\s+#", raw, maxsplit=1)[0].strip()
+        rest = ""
+        if (not value or value[0] in "#[]{}|>&*!%@\x60" or
+                re.search(r":(?:\s|$)", value) or
+                re.fullmatch(r"(?i)(?:null|~|true|false|yes|no|on|off|[-+]?\d[\d.eE+-]*|\d{4}-\d{2}-\d{2})", value)):
+            raise ValueError("expected a plain text scalar")
+    if rest and not rest.startswith("#"):
+        raise ValueError("unexpected scalar suffix")
+    if not isinstance(value, str) or not value.strip():
+        raise ValueError("expected nonempty text")
+    return value.strip()
+
+
+def parse_footer_cta(fm: str, lang: str | None) -> tuple[dict[str, str] | None, list[str]]:
+    # Match only top-level keys; nested similarly named fields do not opt in.
+    matches = list(re.finditer(r'''(?m)^(?:footer_cta|"footer_cta"|'footer_cta')[ \t]*:[ \t]*([^\n]*)$''', fm))
+    if not matches:
+        return None, []
+    errors: list[str] = []
+    values: dict[str, str] = {}
+    if len(matches) != 1:
+        errors.append("duplicate top-level footer_cta")
+    match = matches[0]
+    suffix = match.group(1).strip()
+    if suffix and not suffix.startswith("#"):
+        errors.append("footer_cta must be an indented block mapping")
+    tail = fm[match.end():].lstrip("\n")
+    indent: int | None = None
+    allowed = {"title", "summary", "action_label", "action_href"}
+    seen: set[str] = set()
+    for line in tail.splitlines():
+        if not line.strip() or line.lstrip().startswith("#"):
+            continue
+        if not line.startswith((" ", "\t")):
+            break
+        child = re.fullmatch(r"( +)([A-Za-z_][\w-]*):[ \t]*(.*)", line)
+        if not child:
+            errors.append("invalid footer_cta field or nested value")
+            continue
+        depth, key, raw = child.groups()
+        if indent is None:
+            indent = len(depth)
+        if len(depth) != indent or key not in allowed or key in seen:
+            errors.append(f"invalid, unknown or duplicate footer_cta field: {key}")
+            continue
+        seen.add(key)
+        try:
+            values[key] = footer_scalar(raw)
+        except ValueError:
+            errors.append(f"footer_cta.{key} must be nonempty text")
+    for key in ("title", "summary", "action_label", "action_href"):
+        if key not in values:
+            errors.append(f"footer_cta.{key} is required")
+    expected_href = {"en": "/contact/#project-intake", "ru": "/ru/contact/#project-intake"}.get(lang)
+    if "action_href" in values and values["action_href"] != expected_href:
+        errors.append("footer_cta.action_href must use the locale project-intake destination")
+    return values, errors
+
+
+class CtaMarkup(HTMLParser):
+    """Inspect actual elements, not class names in CSS, scripts or comments."""
+
+    VOID = {"area", "base", "br", "col", "embed", "hr", "img", "input", "link",
+            "meta", "param", "source", "track", "wbr"}
+
+    def __init__(self, html: str):
+        super().__init__(convert_charrefs=True)
+        self.nodes: list[dict] = []
+        self.stack: list[int] = []
+        self.feed(html)
+        self.close()
+
+    def handle_starttag(self, tag, attrs):
+        a = dict(attrs)
+        node = {"tag": tag, "attrs": a, "classes": (a.get("class") or "").split(),
+                "ancestors": tuple(self.stack), "text": []}
+        self.nodes.append(node)
+        if tag not in self.VOID:
+            self.stack.append(len(self.nodes) - 1)
+
+    def handle_startendtag(self, tag, attrs):
+        self.handle_starttag(tag, attrs)
+        if tag not in self.VOID:
+            self.handle_endtag(tag)
+
+    def handle_endtag(self, tag):
+        for pos in range(len(self.stack) - 1, -1, -1):
+            if self.nodes[self.stack[pos]]["tag"] == tag:
+                del self.stack[pos:]
+                break
+
+    def handle_data(self, data):
+        # The footer arrow is aria-hidden and not part of the action label.
+        if any(self.nodes[i]["attrs"].get("aria-hidden") == "true" or
+               self.nodes[i]["tag"] in {"script", "style"} for i in self.stack):
+            return
+        for i in self.stack:
+            self.nodes[i]["text"].append(data)
+
+    def by_class(self, name):
+        return [i for i, node in enumerate(self.nodes) if name in node["classes"]]
+
+    def visible_text(self, i):
+        return " ".join("".join(self.nodes[i]["text"]).split())
+
+
+def validate_footer_render(html: str, values: dict[str, str], lang: str | None) -> list[str]:
+    dom = CtaMarkup(html)
+    errors: list[str] = []
+    if dom.by_class("insight-v2-article-cta"):
+        errors.append("rendered standalone CTA forbidden with footer_cta")
+    sections = dom.by_class("home-footer-golden-r3__cta")
+    if len(sections) != 1:
+        return errors + ["expected exactly one rendered Golden Footer CTA section"]
+    section = sections[0]
+    node = dom.nodes[section]
+    footers = [i for i in node["ancestors"] if dom.nodes[i]["tag"] == "footer"
+               and "data-home-footer-golden-r3" in dom.nodes[i]["attrs"]
+               and dom.nodes[i]["attrs"].get("data-footer-family") == "editorial"
+               and dom.nodes[i]["attrs"].get("data-footer-variant") == "article"
+               and dom.nodes[i]["attrs"].get("data-lang") == lang]
+    if node["tag"] != "section" or len(footers) != 1:
+        errors.append("CTA must be inside the locale editorial Golden Footer")
+    related = [i for i, n in enumerate(dom.nodes) if "data-related-decisions" in n["attrs"]
+               and n["tag"] == "nav"]
+    if len(related) != 1 or related[0] >= section:
+        errors.append("rendered Related Decisions must precede Golden Footer CTA")
+
+    for key, tag, css in (("title", "h2", None),
+                          ("summary", "p", "home-footer-golden-r3__summary"),
+                          ("action_label", "a", "home-footer-golden-r3__action")):
+        candidates = [i for i, n in enumerate(dom.nodes) if section in n["ancestors"]
+                      and n["tag"] == tag and (css is None or css in n["classes"])]
+        if len(candidates) != 1:
+            errors.append(f"expected exactly one rendered footer_cta.{key}")
+            continue
+        i = candidates[0]
+        if key in values and dom.visible_text(i) != " ".join(values[key].split()):
+            errors.append(f"rendered footer_cta.{key} differs from source")
+        if key == "action_label" and dom.nodes[i]["attrs"].get("href") != values.get("action_href"):
+            errors.append("rendered footer_cta.action_href differs from source")
+    if len(dom.by_class("home-footer-golden-r3__action")) != 1:
+        errors.append("expected exactly one rendered Golden Footer primary action")
+    return errors
 
 
 def output_path(site_root: Path, permalink: str) -> Path:
@@ -212,7 +374,14 @@ def main() -> int:
 
         related_include = text.find('{% include insights/related-decisions.html')
         cta = text.find('<div class="insight-v2-article-cta">')
-        if related_include < 0 or cta < 0 or related_include > cta:
+        footer_cta, footer_errors = parse_footer_cta(fm, lang)
+        errors.extend(f"{rel}: {error}" for error in footer_errors)
+        if footer_cta is not None:
+            if related_include < 0:
+                errors.append(f"{rel}: footer_cta requires Related Decisions include")
+            if CtaMarkup(text.split("\n---\n", 1)[-1]).by_class("insight-v2-article-cta"):
+                errors.append(f"{rel}: standalone CTA forbidden with footer_cta")
+        elif related_include < 0 or cta < 0 or related_include > cta:
             errors.append(f"{rel}: Related Decisions include must precede article CTA")
 
         if insight_id == "ai-ready-website":
@@ -249,6 +418,8 @@ def main() -> int:
                 errors.append(f"{rel}: rendered article missing at {permalink}")
                 continue
             html = read(rendered_path)
+            if footer_cta is not None:
+                errors.extend(f"{rel}: {error}" for error in validate_footer_render(html, footer_cta, lang))
             expected_type = author["schema_type"].lower()
             expected_name = author.get(f"name_{lang}", "")
             if f'data-signal-count="{signal_count}"' not in html:

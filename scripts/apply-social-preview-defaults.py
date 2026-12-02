@@ -66,6 +66,22 @@ ARTICLE08_SOCIAL = {
 }
 
 
+# Article 06 uses one approved language-neutral OG asset in both locales.
+ARTICLE06_IMAGE = "https://proai-expert.com/assets/img/insights/article06-website-architecture-og.png"
+ARTICLE06_PNG = Path("assets/img/insights/article06-website-architecture-og.png")
+ARTICLE06_PNG_SHA256 = "1a6dd2906421130bba411f447d51ef4d3ba6a72ca30f97d9edf7affdf97aa14f"
+ARTICLE06_SOCIAL = {
+    Path("insights/website-builder-or-custom-website-what-a-service-business-should-choose/index.html"): (
+        ARTICLE06_IMAGE,
+        "Equal Outcomes — three architectural models with distinct technical foundations.",
+    ),
+    Path("ru/insights/konstruktor-sayta-ili-sayt-na-zakaz-chto-vybrat-servisnomu-biznesu/index.html"): (
+        ARTICLE06_IMAGE,
+        "Равнозначные результаты — три архитектурных макета с различными техническими основаниями.",
+    ),
+}
+
+
 ASSETS = {
     "en": {
         "filename": "proai-home-og-en-r1-1.png",
@@ -148,6 +164,7 @@ def validate_assets(root: Path) -> None:
     # Keep the Article 07 approved asset intact, including dimensions and byte-level SHA.
     check_png(root / ARTICLE07_PNG, ARTICLE07_PNG_SHA256)
     check_png(root / ARTICLE08_PNG, ARTICLE08_PNG_SHA256)
+    check_png(root / ARTICLE06_PNG, ARTICLE06_PNG_SHA256)
 
 
 def is_ru_page(rel: Path, text: str) -> bool:
@@ -170,6 +187,8 @@ def is_ru_page(rel: Path, text: str) -> bool:
 
 def social_values(rel: Path, is_ru: bool) -> tuple[str, str]:
     # Use exact approved per-article routes; all other pages retain global defaults.
+    if rel in ARTICLE06_SOCIAL:
+        return ARTICLE06_SOCIAL[rel]
     if rel in ARTICLE08_SOCIAL:
         return ARTICLE08_SOCIAL[rel]
     if rel in ARTICLE07_SOCIAL:

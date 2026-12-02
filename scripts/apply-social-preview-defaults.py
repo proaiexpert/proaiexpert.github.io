@@ -82,6 +82,22 @@ ARTICLE06_SOCIAL = {
 }
 
 
+# Article 12 uses the approved language-neutral precision assembly OG in both locales.
+ARTICLE12_IMAGE = "https://proai-expert.com/assets/img/insights/article12-premium-website-quality-og.png"
+ARTICLE12_PNG = Path("assets/img/insights/article12-premium-website-quality-og.png")
+ARTICLE12_PNG_SHA256 = "a949e44b0edaef1870f26bfcef84c172b4462ac55a9f33ef54aa89b8228b4a73"
+ARTICLE12_SOCIAL = {
+    Path("insights/what-a-premium-website-really-means-for-a-service-business/index.html"): (
+        ARTICLE12_IMAGE,
+        "The Precision Assembly — refined architectural shell above precisely fitted structural layers.",
+    ),
+    Path("ru/insights/chto-znachit-premialnyy-sayt-dlya-servisnogo-biznesa/index.html"): (
+        ARTICLE12_IMAGE,
+        "Точность сборки — изящная архитектурная оболочка над точно подогнанными слоями конструкции.",
+    ),
+}
+
+
 ASSETS = {
     "en": {
         "filename": "proai-home-og-en-r1-1.png",
@@ -165,6 +181,7 @@ def validate_assets(root: Path) -> None:
     check_png(root / ARTICLE07_PNG, ARTICLE07_PNG_SHA256)
     check_png(root / ARTICLE08_PNG, ARTICLE08_PNG_SHA256)
     check_png(root / ARTICLE06_PNG, ARTICLE06_PNG_SHA256)
+    check_png(root / ARTICLE12_PNG, ARTICLE12_PNG_SHA256)
 
 
 def is_ru_page(rel: Path, text: str) -> bool:
@@ -187,6 +204,8 @@ def is_ru_page(rel: Path, text: str) -> bool:
 
 def social_values(rel: Path, is_ru: bool) -> tuple[str, str]:
     # Use exact approved per-article routes; all other pages retain global defaults.
+    if rel in ARTICLE12_SOCIAL:
+        return ARTICLE12_SOCIAL[rel]
     if rel in ARTICLE06_SOCIAL:
         return ARTICLE06_SOCIAL[rel]
     if rel in ARTICLE08_SOCIAL:

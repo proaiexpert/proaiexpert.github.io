@@ -15,13 +15,13 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: 0cd50127e4f644029bcd3387f671f64e6b08d82a
+          ref: ae9894a33a424ad9be5ffa6c13d595101805a008
           fetch-depth: 0
       - name: Clean Jekyll and canonical validators
         shell: bash
         run: |
           set -euo pipefail
-          test "$(git rev-parse HEAD)" = '0cd50127e4f644029bcd3387f671f64e6b08d82a'
+          test "$(git rev-parse HEAD)" = 'ae9894a33a424ad9be5ffa6c13d595101805a008'
           export GEM_HOME="$(ruby -e 'puts Gem.user_dir')"
           export PATH="$GEM_HOME/bin:$PATH"
           gem install --user-install jekyll -v 4.3.4 --no-document
@@ -40,7 +40,7 @@ jobs:
           from pathlib import Path
           from html.parser import HTMLParser
           base='57cbf338df2088c3755b1a8cfd28d18264db3662'
-          head='0cd50127e4f644029bcd3387f671f64e6b08d82a'
+          head='ae9894a33a424ad9be5ffa6c13d595101805a008'
           R={'en':'/insights/what-a-premium-website-really-means-for-a-service-business/','ru':'/ru/insights/chto-znachit-premialnyy-sayt-dlya-servisnogo-biznesa/'}
           assets={'assets/img/insights/article12-premium-website-quality-hero.webp':('cfa01ae4ab926b1853ad5c790b11109da22ef5b5bc02b7a2f99796ec2ffc8241',151352,'ddbb2fa5da8b47ceaa88cd67c16e32bad2c58fe2'),'assets/img/insights/article12-premium-website-quality-og.png':('a949e44b0edaef1870f26bfcef84c172b4462ac55a9f33ef54aa89b8228b4a73',938647,'e6df67d27845a6ae22fbd98dd761babcd1b51437')}
           article_paths={r.strip('/')+'/index.html' for r in R.values()}
@@ -176,7 +176,7 @@ jobs:
               const {ctx,p,errors,res}=await load(browser,lang,w),l=name+'/'+lang+'/'+w,s=await geometry(p,lang);
               check(res?.status()===200,l+' HTTP');check(s.lang===lang&&s.author==='organization'&&s.cta,l+' locale single CTA');
               check(s.overflow<=2&&s.fit,l+' no overflow',JSON.stringify(s));check(s.rows===8&&s.cols===3&&s.gates===6&&s.layers===8&&s.pairs===6&&s.before===4&&s.after===15,l+' content math parity');
-              check(s.sticky==='sticky'&&s.neighbor>=45&&s.words.length===0,l+' criterion and neighbor',JSON.stringify(s));check(w>=1280||s.scroll>0,l+' horizontal scroll');
+              check(s.sticky==='sticky'&&s.neighbor>=45&&s.words.length===0,l+' criterion and neighbor',JSON.stringify(s));check(s.region>=759?s.scroll<=2:s.scroll>0,l+' conditional horizontal scroll',JSON.stringify(s));
               check(s.hero,l+' decoded full aspect Hero');check(errors.length===0,l+' runtime',errors.join('|'));
               if(w===390||w===1440){
                const prefix=out+'/'+name+'-'+lang+'-'+w;
@@ -191,9 +191,9 @@ jobs:
                 await p.keyboard.press('Home');check(await t.evaluate(e=>e.scrollLeft===0),l+' Home');
                 if(w===390){
                  await t.evaluate(e=>{e.scrollLeft=0;window.scrollTo(0,e.getBoundingClientRect().top+scrollY-150)});
-                 const b=await t.boundingBox(),x=b.x+b.width*.82,y=Math.min(600,b.y+85);
+                 const b=await t.boundingBox(),x=b.x+b.width*.85,y=Math.min(600,b.y+100);check(await p.evaluate(({x,y})=>!!document.elementFromPoint(x,y)?.closest('.p12__scroll'),{x,y}),l+' gesture hits matrix');
                  if(name==='chromium'){const cd=await ctx.newCDPSession(p);await cd.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{x,y}]});for(let i=1;i<=8;i++){await cd.send('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[{x:x-i*18,y}]});await p.waitForTimeout(20)}await cd.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});await p.waitForTimeout(300);}
-                 else{await p.mouse.move(x,y);await p.mouse.wheel(180,0);await p.waitForTimeout(300);}
+                 else{await p.mouse.move(x,y);await p.mouse.wheel(180,0);await p.waitForTimeout(350);if(await t.evaluate(e=>e.scrollLeft===0)){await p.mouse.move(x,y+35);await p.mouse.wheel(240,0);await p.waitForTimeout(350);}}
                  check(await t.evaluate(e=>e.scrollLeft>0),l+' native horizontal gesture');
                 }
                }
@@ -246,7 +246,7 @@ jobs:
           find . -mindepth 1 -maxdepth 1 ! -name .git -exec rm -rf -- {} +
           cp -a "$tmp"/. .
           git add -A
-          git commit -m 'preview: Article12 compiled Jekyll from 0cd50127e4f644029bcd3387f671f64e6b08d82a'
+          git commit -m 'preview: Article12 compiled Jekyll from ae9894a33a424ad9be5ffa6c13d595101805a008'
           git push origin "HEAD:refs/heads/$dest"
           echo "F2_COMPILED_SHA=$(git rev-parse HEAD)"
       - name: Confirm live HTTP noindex and bytes

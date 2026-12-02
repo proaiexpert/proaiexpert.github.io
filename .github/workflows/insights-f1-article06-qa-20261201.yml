@@ -1,4 +1,4 @@
-name: F1 Article06 exact source clean build and immutable preview
+name: F1-FINAL Article06 exact artwork source QA and immutable preview
 on:
   push:
     branches:
@@ -15,7 +15,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: 8c7fb13dfd7e5505f83494c7c8d4716ba0e249cb
+          ref: aefa4d6dcd666e263c3d422a51761a11dcbd38a4
           fetch-depth: 0
       - name: Jekyll and source compiled validators
         shell: bash
@@ -35,16 +35,40 @@ jobs:
           python - <<'PY'
           from pathlib import Path
           from html.parser import HTMLParser
-          import re,json,subprocess,xml.etree.ElementTree as ET
+          import re,json,subprocess,hashlib,struct,xml.etree.ElementTree as ET
           base='a549e6d42be41af55479dc23513c3d91839e59df'
-          head='8c7fb13dfd7e5505f83494c7c8d4716ba0e249cb'
+          head='aefa4d6dcd666e263c3d422a51761a11dcbd38a4'
           R={'en':'/insights/website-builder-or-custom-website-what-a-service-business-should-choose/','ru':'/ru/insights/konstruktor-sayta-ili-sayt-na-zakaz-chto-vybrat-servisnomu-biznesu/'}
           links={'en':['/insights/how-to-evaluate-a-website-proposal/','/insights/how-much-does-a-business-website-cost-in-2026-a-strategic-budget-view/','/insights/repair-redesign-or-rebuild-your-business-website/','/insights/what-a-premium-website-really-means-for-a-service-business/','/insights/why-service-business-websites-fail-to-convert-high-intent-visitors/','/websites-branding/','/contact/#project-intake'],'ru':['/ru/insights/kak-proverit-predlozhenie-na-sayt-v-ssha/','/ru/insights/ekonomika-proekta-pochemu-otsenka-po-stranitsam-oshibochna/','/ru/insights/peredelat-sayt-ili-sozdat-novyy-kak-vybrat/','/ru/insights/chto-znachit-premialnyy-sayt-dlya-servisnogo-biznesa/','/ru/insights/arkhitektura-konversii-gde-sayt-teryaet-klienta-eshche-do-pervogo-kontakta/','/ru/websites-branding/','/ru/contact/#project-intake']}
-          expected={x.strip('/')+'/index.html' for x in R.values()}|{'_data/insights.yml','sitemap.xml'}
+          assets={'assets/img/insights/article06-website-architecture-hero.webp':('62242c69fe0fa20733e8a45eef279e5636e8bca0ddc0367dfdae9e80d2b02336',141592),'assets/img/insights/article06-website-architecture-og.png':('1a6dd2906421130bba411f447d51ef4d3ba6a72ca30f97d9edf7affdf97aa14f',892574)}
+          expected={x.strip('/')+'/index.html' for x in R.values()}|{'_data/insights.yml','sitemap.xml','scripts/apply-social-preview-defaults.py'}|set(assets)
+          reviewed='8c7fb13dfd7e5505f83494c7c8d4716ba0e249cb'
           git=lambda *a:subprocess.check_output(['git',*a],text=True)
           assert git('rev-parse','HEAD').strip()==head
           assert set(git('diff','--name-only',base,head).splitlines())==expected
           subprocess.run(['git','diff','--check',base,head],check=True)
+          assert set(git('diff','--name-only',reviewed,head).splitlines())==expected-{'sitemap.xml'}
+          for path,(digest,size) in assets.items():
+           raw=Path(path).read_bytes()
+           assert len(raw)==size and hashlib.sha256(raw).hexdigest()==digest
+           assert Path('_site',path).read_bytes()==raw
+           if path.endswith('.png'):assert raw[:8]==b'\x89PNG\r\n\x1a\n' and struct.unpack('>II',raw[16:24])==(1200,630)
+           else:assert raw[:4]==b'RIFF' and raw[8:12]==b'WEBP'
+           print('F1_FINAL_SOURCE_COMPILED_IMAGE',path,size,digest)
+          assert Path('sitemap.xml').read_text()==git('show',reviewed+':sitemap.xml')
+          for lang,route in R.items():
+           p=route.strip('/')+'/index.html';before=git('show',reviewed+':'+p);after=Path(p).read_text()
+           stripped='\n'.join(line for line in after.split('\n') if not(line.startswith('.f1__hero-visual') or line.startswith('@media(max-width:700px){.f1__hero-visual') or line.startswith('<figure class="f1__hero-visual">')))
+           assert stripped==before,('editorial source changed outside hero',lang)
+          print('F1_FINAL_EDITORIAL_SOURCE_EXACT_MATCH_B1_WITHOUT_HERO')
+          prevreg=git('show',reviewed+':_data/insights.yml')
+          expectedreg=prevreg
+          for lang in ['en','ru']:
+           block=re.search(r'(?ms)^- id: builder-vs-custom\n.*?(?=^- id: |\Z)',expectedreg).group()
+           updated=block.replace('https://proai-expert.com/assets/social/proai-home-og-'+lang+'-r1-1.png','https://proai-expert.com/assets/img/insights/article06-website-architecture-og.png')
+           expectedreg=expectedreg.replace(block,updated)
+          assert Path('_data/insights.yml').read_text()==expectedreg
+          print('F1_FINAL_REGISTRY_OG_ONLY')
           old=git('show',base+':_data/insights.yml');new=Path('_data/insights.yml').read_text()
           strip=lambda s:re.sub(r'(?ms)^- id: builder-vs-custom\n.*?(?=^- id: |\Z)','',s)
           assert strip(old)==strip(new)
@@ -83,7 +107,15 @@ jobs:
            assert 'id="project-intake"' in Path('_site','contact/index.html' if lang=='en' else 'ru/contact/index.html').read_text()
            assert len(set(re.findall(r'https://[^"]+',s)))>=11
            m=Meta();m.feed(html)
-           og='https://proai-expert.com/assets/social/proai-home-og-'+lang+'-r1-1.png'
+           og='https://proai-expert.com/assets/img/insights/article06-website-architecture-og.png'
+           assert m.m['og:image:width']==['1200'] and m.m['og:image:height']==['630']
+           alt='Equal Outcomes — three architectural models with distinct technical foundations.' if lang=='en' else 'Равнозначные результаты — три архитектурных макета с различными техническими основаниями.'
+           assert m.m['og:image:alt']==[alt] and m.m['twitter:image:alt']==[alt]
+           title='Website Builder, CMS or Custom Website? A Decision Guide for Service Businesses' if lang=='en' else 'Конструктор, CMS или сайт на заказ: как выбрать архитектуру для сервисного бизнеса'
+           dek='Compare builders, CMS and custom websites by launch, integrations, maintenance and exit costs. Use a practical decision matrix for service businesses.' if lang=='en' else 'Сравните конструктор, CMS и сайт на заказ по срокам, интеграциям, поддержке и переносу. Матрица выбора для сервисного бизнеса в США.'
+           assert '<title>'+title+' | ProAI Expert</title>' in html
+           assert m.m['description']==[dek] and m.m['og:title']==[title] and m.m['twitter:title']==[title]
+           assert m.m['og:description']==[dek] and m.m['twitter:description']==[dek]
            assert m.m['og:image']==[og] and m.m['twitter:image']==[og],m.m.get('og:image')
            assert [x.get('href') for x in m.l if x.get('rel')=='canonical']==['https://proai-expert.com'+route]
            assert {x.get('hreflang'):x.get('href') for x in m.l if x.get('hreflang')}=={'en':'https://proai-expert.com'+R['en'],'ru':'https://proai-expert.com'+R['ru'],'x-default':'https://proai-expert.com'+R['en']}
@@ -91,6 +123,7 @@ jobs:
            article=next(x for x in graph if x['@type']=='Article')
            assert article['author']['@type']=='Organization' and article['author']['name']=='ProAI Expert'
            assert article['datePublished']=='2026-04-20' and article['dateModified']=='2026-12-01' and article['image']['url']==og
+           assert article['headline']==title and article['description']==dek and article['inLanguage']==('en-US' if lang=='en' else 'ru-RU')
            assert any(x['@type']=='BreadcrumbList' for x in graph)
            assert len(m.ids)==len(set(m.ids)),[x for x in m.ids if m.ids.count(x)>1]
            assert set(m.fragments)<=set(m.ids),set(m.fragments)-set(m.ids)
@@ -107,7 +140,18 @@ jobs:
           assert 900+36*(65+40)==4680 and 2400+36*(95+60)==7980 and 5400+36*(120+40)==11160
           assert 900+18*(65+40)+2400+1000+18*(95+60)==8980
           assert round(100*(7980-4680)/(8980-4680),1)==76.7
-          print('F1_SCOPE_4_FILES_46_URLS_ECONOMICS_ANCHORS_ARTICLE08_REGRESSION_PASS')
+          for pair,og in [
+           (['insights/where-automation-delivers-its-first-real-roi/','ru/insights/gde-avtomatizatsiya-daet-pervuyu-realnuyu-polzu-biznesu/'],'article07-first-automation-roi-og.png'),
+           (['insights/ai-agent-or-automation-what-your-business-actually-needs/','ru/insights/ai-agent-ili-avtomatizatsiya-chto-nuzhno-biznesu/'],'article08-ai-agent-vs-automation-og.png'),
+           (['insights/repair-redesign-or-rebuild-your-business-website/','ru/insights/peredelat-sayt-ili-sozdat-novyy-kak-vybrat/'],'article13-four-futures-one-foundation-og.png')]:
+           for route in pair:
+            p=route+'index.html';assert Path(p).read_text()==git('show',base+':'+p)
+            m=Meta();m.feed(Path('_site',p).read_text());url='https://proai-expert.com/assets/img/insights/'+og
+            assert m.m['og:image']==[url] and m.m['twitter:image']==[url],(p,m.m.get('og:image'))
+          for lang,route in [('en','insights/what-a-premium-website-really-means-for-a-service-business/'),('ru','ru/insights/chto-znachit-premialnyy-sayt-dlya-servisnogo-biznesa/')]:
+           p=route+'index.html';assert Path(p).read_text()==git('show',base+':'+p)
+           m=Meta();m.feed(Path('_site',p).read_text());assert m.m['og:image']==['https://proai-expert.com/assets/social/proai-home-og-'+lang+'-r1-1.png']
+          print('F1_FINAL_SCOPE_7_FILES_46_URLS_ECONOMICS_ANCHORS_ARTICLE07_08_12_13_REGRESSION_PASS')
           PY
       - name: Chromium WebKit full local QA
         shell: bash
@@ -132,6 +176,12 @@ jobs:
            const res=await p.goto(root+routes[lang],{waitUntil:'load',timeout:45000});
            return {ctx,p,errors,res};
           }
+          async function hero(p,lang){
+           const img=p.locator('.f1__hero-visual img');
+           if(await img.count()!==1)return {ok:false,count:await img.count()};
+           await img.evaluate(e=>e.decode());
+           return img.evaluate((e,lang)=>{const r=e.getBoundingClientRect(),f=e.closest('figure').getBoundingClientRect(),cs=getComputedStyle(e);const alt=e.getAttribute('alt')||'';return {ok:e.complete&&e.naturalWidth===1672&&e.naturalHeight===941&&e.getAttribute('width')==='1672'&&e.getAttribute('height')==='941'&&cs.objectFit==='contain'&&Math.abs(r.width/r.height-1672/941)<.02&&f.left>=-1&&f.right<=innerWidth+1&&r.left>=f.left-1&&r.right<=f.right+1&&(lang==='ru'?/[А-Яа-я]/.test(alt):alt.startsWith('Three identical'))&&!!e.closest('figure').querySelector('figcaption')?.textContent.trim(),w:r.width,h:r.height,alt,fit:cs.objectFit};},lang);
+          }
           async function geometry(p){return p.evaluate(()=>{
            const t=document.querySelector('.f1__scroll'),th=t.querySelector('tbody th'),r=t.getBoundingClientRect();
            const fit=[...document.querySelectorAll('.f1__model,.f1__gate,.f1__exit,.f1__cost,.f1__layer,.f1__barrow,.insight-v2-article-cta')].every(e=>{const x=e.getBoundingClientRect();return x.left>=-1&&x.right<=innerWidth+1&&e.scrollWidth<=e.clientWidth+2});
@@ -147,11 +197,15 @@ jobs:
            check(s.overflow<=2&&s.fit&&s.right<=w+2,label+' no overflow',JSON.stringify(s));
            check(s.rows===9&&s.cols===5&&s.gates===4&&s.layers===5&&s.models===3&&JSON.stringify(s.totals)==='[4680,7980,11160,8980]',label+' content parity');
            check(s.sticky==='sticky'&&s.tableScroll>0,label+' table geometry');
+           const art=await hero(p,lang);check(art.ok,label+' decoded Hero no crop and localized alt',JSON.stringify(art));
            check(errors.length===0,label+' runtime',errors.join('|'));
            if(w===390||w===1440){
            const prefix=out+'/'+name+'-'+lang+'-'+w;
            check(s.scrollY===0,label+' initial scrollY');await p.screenshot({path:prefix+'-initial.png'});
            console.log('F1_MATRIX_GEOMETRY',live?'live':'local',label,JSON.stringify(s));
+           await p.locator('.f1__hero-visual').screenshot({path:prefix+'-hero.png',timeout:30000});
+           const og=await p.evaluate(async()=>{const i=new Image();i.src='/assets/img/insights/article06-website-architecture-og.png';await i.decode();return [i.naturalWidth,i.naturalHeight]});
+           check(og[0]===1200&&og[1]===630,label+' OG decodes 1200x630');
            for(const [key,sel] of [['models','.f1__models'],['gates','.f1__gates'],['matrix','.f1__scroll'],['exit','.f1__exit'],['cost','.f1__cost'],['checklist','.f1__check'],['cta','.insight-v2-article-cta']])await p.locator(sel).first().screenshot({path:prefix+'-'+key+'.png',timeout:30000});
            const t=p.locator('.f1__scroll'),row=t.locator('tbody th').first();
            await t.evaluate(e=>e.scrollLeft=0);await t.focus();
@@ -191,9 +245,9 @@ jobs:
            for(const scale of [1.25,1.5]){
            const {ctx,p}=await load(browser,lang,390);
            await p.evaluate(scale=>{const es=[...document.querySelectorAll('.insight-v2-article h1,.insight-v2-article h2,.insight-v2-article h3,.insight-v2-article p,.insight-v2-article li,.insight-v2-article th,.insight-v2-article td,.f1 strong,.f1 small,.f1 figcaption')];const sizes=es.map(e=>parseFloat(getComputedStyle(e).fontSize));es.forEach((e,i)=>e.style.setProperty('font-size',sizes[i]*scale+'px','important'));},scale);
-           const s=await geometry(p);check(s.overflow<=2&&s.fit,name+'/'+lang+' scale '+scale,JSON.stringify(s));await ctx.close();
+           const s=await geometry(p);check(s.overflow<=2&&s.fit,name+'/'+lang+' scale '+scale,JSON.stringify(s));check((await hero(p,lang)).ok,name+'/'+lang+' Hero scale '+scale);await ctx.close();
            }
-           const {ctx,p,res}=await load(browser,lang,320,{javaScriptEnabled:false});const s=await geometry(p);check(res?.status()===200&&s.rows===9&&s.gates===4&&s.layers===5&&s.tableScroll>0&&s.overflow<=2&&s.fit,name+'/'+lang+' no JS');await ctx.close();
+           const {ctx,p,res}=await load(browser,lang,320,{javaScriptEnabled:false});const s=await geometry(p);check(res?.status()===200&&s.rows===9&&s.gates===4&&s.layers===5&&s.tableScroll>0&&s.overflow<=2&&s.fit,name+'/'+lang+' no JS');check((await hero(p,lang)).ok,name+'/'+lang+' Hero no JS');await ctx.close();
            }
            const ctx=await browser.newContext({viewport:{width:390,height:844},reducedMotion:'reduce'});if(!live)await ctx.route('**/*',r=>r.request().url().startsWith(root+'/')?r.continue():r.abort());
            const p=await ctx.newPage();await p.goto(root+(lang==='en'?'/insights/ai-agent-or-automation-what-your-business-actually-needs/':'/ru/insights/ai-agent-ili-avtomatizatsiya-chto-nuzhno-biznesu/'),{waitUntil:'load'});
@@ -211,14 +265,14 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: f1-article06-local-evidence
+          name: f1-final-article06-local-evidence
           path: /tmp/f1-local/*.png
           if-no-files-found: warn
       - name: Publish immutable compiled only
         shell: bash
         run: |
           set -euo pipefail
-          dest='agent/insights-f1-article06-v2-compiled-20261201'
+          dest='agent/insights-f1-article06-final-compiled-20261201'
           if git ls-remote --heads origin "refs/heads/$dest" | grep -q .; then echo 'Immutable branch exists; refusing overwrite'; exit 1; fi
           tmp="$(mktemp -d)"
           cp -a _site/. "$tmp/"
@@ -231,7 +285,7 @@ jobs:
           find . -mindepth 1 -maxdepth 1 ! -name .git -exec rm -rf -- {} +
           cp -a "$tmp"/. .
           git add -A
-          git commit -m 'preview: Article06 compiled Jekyll from 8c7fb13dfd7e5505f83494c7c8d4716ba0e249cb'
+          git commit -m 'preview: Article06 compiled Jekyll from aefa4d6dcd666e263c3d422a51761a11dcbd38a4'
           git push origin "HEAD:refs/heads/$dest"
           echo "F1_COMPILED_SHA=$(git rev-parse HEAD)"
       - name: Confirm live HTTP noindex and bytes
@@ -267,6 +321,10 @@ jobs:
            grep -q 'f1__exit' "$p";grep -q 'data-total="8980"' "$p";grep -q 'data-home-footer-golden-r3' "$p"
            cmp "$p" ".$route/index.html"
           done
+          for route in /assets/img/insights/article06-website-architecture-hero.webp /assets/img/insights/article06-website-architecture-og.png; do
+           target="$(mktemp)";status="$(curl -L -sS --max-time 30 -o "$target" -w '%{http_code}' "$BASE$route")";test "$status" = 200
+           cmp "$target" ".$route";sha256sum "$target";echo "F1_FINAL_LIVE_ASSET_BYTES $route HTTP=$status"
+          done
           for route in /assets/css/insights-editorial-v2.css /assets/js/insights-editorial-v2.js /assets/css/header-system-v1.css /assets/js/header-system-v1.js /assets/social/proai-home-og-en-r1-1.png /assets/social/proai-home-og-ru-r1-1.png /assets/img/insights/article08-ai-agent-vs-automation-hero.webp /assets/img/insights/article08-ai-agent-vs-automation-og.png /contact/ /ru/contact/ /websites-branding/ /ru/websites-branding/ /insights/ /ru/insights/; do
            code="$(curl -L -sS --max-time 30 -o /dev/null -w '%{http_code}' "$BASE$route")";echo "F1_RESOURCE $route $code";test "$code" = 200
           done
@@ -277,6 +335,6 @@ jobs:
       - name: Genuine live screenshots
         uses: actions/upload-artifact@v4
         with:
-          name: f1-article06-live-evidence
+          name: f1-final-article06-live-evidence
           path: /tmp/f1-live/*.png
           if-no-files-found: error

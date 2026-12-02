@@ -1,4 +1,4 @@
-name: F2-B1 Article12 source-pinned clean build and immutable preview
+name: F2-B2 Precision Detail exact source and visual evidence
 on:
   push:
     branches:
@@ -15,13 +15,13 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: d961735714eca0f30c89fe9e5f049e2acca175c5
+          ref: 2cecdb0ae0df6245a6f9bd8968f48f53cb72ff52
           fetch-depth: 0
       - name: Clean Jekyll and canonical validators
         shell: bash
         run: |
           set -euo pipefail
-          test "$(git rev-parse HEAD)" = 'd961735714eca0f30c89fe9e5f049e2acca175c5'
+          test "$(git rev-parse HEAD)" = '2cecdb0ae0df6245a6f9bd8968f48f53cb72ff52'
           export GEM_HOME="$(ruby -e 'puts Gem.user_dir')"
           export PATH="$GEM_HOME/bin:$PATH"
           gem install --user-install jekyll -v 4.3.4 --no-document
@@ -33,207 +33,117 @@ jobs:
           python scripts/apply-social-preview-defaults.py --mode check --root _site
           python scripts/validate-site-shell-r1.py --source-root . --site-root _site
           python scripts/validate-insights-v2-r1.py --source-root . --site-root _site
-          git worktree add --detach /tmp/f2-base 57cbf338df2088c3755b1a8cfd28d18264db3662
-          (cd /tmp/f2-base; jekyll build --source . --destination _site; python scripts/apply-social-preview-defaults.py --mode site --root _site; python scripts/apply-social-preview-defaults.py --mode check --root _site)
+          git worktree add --detach /tmp/f2-before e19f65538911823d7227a2ad31284980b7e1ce59
           python - <<'PY'
-          import re,json,subprocess,hashlib,struct,difflib,xml.etree.ElementTree as ET
+          import re,subprocess,hashlib
           from pathlib import Path
-          from html.parser import HTMLParser
-          base='57cbf338df2088c3755b1a8cfd28d18264db3662'
-          head='d961735714eca0f30c89fe9e5f049e2acca175c5'
-          R={'en':'/insights/what-a-premium-website-really-means-for-a-service-business/','ru':'/ru/insights/chto-znachit-premialnyy-sayt-dlya-servisnogo-biznesa/'}
-          assets={'assets/img/insights/article12-premium-website-quality-hero.webp':('cfa01ae4ab926b1853ad5c790b11109da22ef5b5bc02b7a2f99796ec2ffc8241',151352,'ddbb2fa5da8b47ceaa88cd67c16e32bad2c58fe2'),'assets/img/insights/article12-premium-website-quality-og.png':('a949e44b0edaef1870f26bfcef84c172b4462ac55a9f33ef54aa89b8228b4a73',938647,'e6df67d27845a6ae22fbd98dd761babcd1b51437')}
-          article_paths={r.strip('/')+'/index.html' for r in R.values()}
-          expected=article_paths|{'_data/insights.yml','sitemap.xml','scripts/apply-social-preview-defaults.py'}|set(assets)
+          old='d961735714eca0f30c89fe9e5f049e2acca175c5'
+          head='2cecdb0ae0df6245a6f9bd8968f48f53cb72ff52'
+          routes=['/insights/what-a-premium-website-really-means-for-a-service-business/','/ru/insights/chto-znachit-premialnyy-sayt-dlya-servisnogo-biznesa/']
+          paths={r.strip('/')+'/index.html' for r in routes}
           git=lambda *a:subprocess.check_output(['git',*a],text=True)
-          assert set(git('diff','--name-only',base,head).splitlines())==expected
-          subprocess.run(['git','diff','--check',base,head],check=True)
-          for p,(sha,size,blob) in assets.items():
-           raw=Path(p).read_bytes()
-           assert len(raw)==size and hashlib.sha256(raw).hexdigest()==sha
-           assert hashlib.sha1(b'blob '+str(size).encode()+b'\0'+raw).hexdigest()==blob
-           assert Path('_site',p).read_bytes()==raw
-           if p.endswith('.png'):assert raw[:8]==b'\x89PNG\r\n\x1a\n' and struct.unpack('>II',raw[16:24])==(1200,630)
-           else:assert raw[:4]==b'RIFF' and raw[8:12]==b'WEBP'
-           print('F2_ASSET_SOURCE_GIT_COMPILED_EXACT',p,size,sha,blob)
-          old=git('show',base+':_data/insights.yml');new=Path('_data/insights.yml').read_text()
-          blockpat=r'(?ms)^- id: premium-website\n.*?(?=^- id: |\Z)'
-          strip=lambda s:re.sub(blockpat,'',s)
-          assert strip(old)==strip(new)
-          block=re.search(blockpat,new).group()
-          assert block.count('date_published: "2026-04-05"')==2 and block.count('date_modified: "2026-12-01"')==2
-          assert 'author_ref: proai' in block and 'related_ids: [conversion-architecture, ai-ready-website]' in block
-          ns={'s':'http://www.sitemaps.org/schemas/sitemap/0.9'}
-          def inv(s):return [(x.findtext('s:loc',namespaces=ns),x.findtext('s:lastmod',namespaces=ns)) for x in ET.fromstring(s).findall('s:url',ns)]
-          a=inv(git('show',base+':sitemap.xml'));b=inv(Path('sitemap.xml').read_text())
-          assert len(a)==len(b)==46 and [u for u,d in a]==[u for u,d in b]
-          assert [(u,d) for (u,d),(v,e) in zip(b,a) if d!=e]==[(u,'2026-12-01') for u,d in b if u in ['https://proai-expert.com'+r for r in R.values()]]
-          class Meta(HTMLParser):
-           def __init__(self):super().__init__();self.m={};self.l=[];self.ids=[];self.fragments=[];self.links=[]
-           def handle_starttag(self,t,attrs):
-            a=dict(attrs)
-            if t=='meta' and (a.get('property') or a.get('name')):self.m.setdefault(a.get('property') or a.get('name'),[]).append(a.get('content'))
-            if t=='link':self.l.append(a)
-            if 'id' in a:self.ids.append(a['id'])
-            if t=='a':
-             href=a.get('href','');self.links.append(href)
-             if href.startswith('#') and len(href)>1:self.fragments.append(href[1:])
-          og='https://proai-expert.com/assets/img/insights/article12-premium-website-quality-og.png'
-          for lang,route in R.items():
-           p=route.strip('/')+'/index.html';s=Path(p).read_text();html=Path('_site',p).read_text();m=Meta();m.feed(html)
-           assert s.startswith('---\nlayout: insight-v2\n') and s.count('<h2 id=')==9
-           assert s.count('<tr><th scope="row">')==8 and s.count('class="p12__gate"')==6 and s.count('class="p12__layer"')==8 and s.count('class="p12__fragment"')==6 and s.count('<svg ')==7
-           pairs=[tuple(map(int,pair)) for pair in re.findall(r'data-before="(\d+)" data-after="(\d+)"',s)]
-           assert pairs==list(zip([1,0,1,0,0,1,1,0],[2,2,2,2,2,1,2,2])) and [sum(x) for x in zip(*pairs)]==[4,15]
-           assert 'data-score="4"' in s and 'data-score="15"' in s
-           assert 'CONDITIONAL' in s if lang=='en' else 'УСЛОВНО' in s
-           assert 'footer_cta:' in s and 'insight-v2-article-cta' not in s
-           assert html.count('class="home-footer-golden-r3__cta"')==1 and html.count('class="home-footer-golden-r3__action"')==1 and 'class="insight-v2-article-cta"' not in html
-           assert 'data-related-count="2"' in html and 'data-related-id="conversion-architecture"' in html and 'data-related-id="ai-ready-website"' in html
-           assert html.index('data-related-decisions')<html.index('class="home-footer-golden-r3__cta"')
-           assert 'data-author-type="organization"' in html and 'data-signal-count="3"' in html and 'data-footer-family="editorial"' in html
-           assert m.m['og:image']==[og] and m.m['twitter:image']==[og] and m.m['og:image:width']==['1200'] and m.m['og:image:height']==['630']
-           assert m.m['og:image:alt']==m.m['twitter:image:alt'] and ('Precision Assembly' if lang=='en' else 'Точность сборки') in m.m['og:image:alt'][0]
-           assert [x.get('href') for x in m.l if x.get('rel')=='canonical']==['https://proai-expert.com'+route]
-           assert {x.get('hreflang'):x.get('href') for x in m.l if x.get('hreflang')}=={'en':'https://proai-expert.com'+R['en'],'ru':'https://proai-expert.com'+R['ru'],'x-default':'https://proai-expert.com'+R['en']}
-           title='What Makes a Premium Website? 8 Quality Acceptance Criteria' if lang=='en' else 'Премиальный сайт для бизнеса: 8 критериев качества и приёмки'
-           assert '<title>'+title+' | ProAI Expert</title>' in html and m.m['og:title']==[title] and m.m['twitter:title']==[title]
-           assert m.m['description']==m.m['og:description']==m.m['twitter:description'] and len(m.m['description'][0])>80
-           graph=json.loads(re.search(r'<script type="application/ld\+json">([\s\S]*?)</script>',html).group(1))['@graph']
-           article=next(x for x in graph if x['@type']=='Article')
-           assert article['author']['@type']=='Organization' and article['author']['name']=='ProAI Expert' and article['headline']==title and article['description']==m.m['description'][0]
-           assert article['datePublished']=='2026-04-05' and article['dateModified']=='2026-12-01' and article['image']['url']==og and article['inLanguage']==('en-US' if lang=='en' else 'ru-RU')
-           assert any(x['@type']=='BreadcrumbList' for x in graph)
-           assert len(m.ids)==len(set(m.ids)) and set(m.fragments)<=set(m.ids),(lang,set(m.fragments)-set(m.ids))
-           for id in ['pretty','authority','premium-factors','service-business','inbound-quality','friction','clarity-2026','conclusion']:assert id in m.ids
-           internal=re.findall(r'href="(/[^"]+)"',s)
-           assert len(set(internal))==7 and len(set(re.findall(r'href="(https://[^"]+)"',s)))==9
-           for link in internal:assert Path('_site',link.strip('/'),'index.html').is_file(),link
-           target=('/ru' if lang=='ru' else '')+'/contact/#project-intake'
-           assert target in m.links and 'id="project-intake"' in Path('_site',target.split('#')[0].strip('/'),'index.html').read_text()
-           print('F2_COMPILED_SEO_CONTENT_CTA_LINKS_PASS',lang)
-          # Compare real clean baseline to new build. Incoming Related Decisions/hub
-          # registry text changes are expected only where Article12 metadata is rendered.
-          prior=Path('/tmp/f2-base/_site');cur=Path('_site')
-          before={p.relative_to(prior).as_posix() for p in prior.rglob('*.html')}
+          assert set(git('diff','--name-only',old,head).splitlines())==paths
+          subprocess.run(['git','diff','--check',old,head],check=True)
+          def strip(s):
+           s=re.sub(r'/\* PRECISION DETAIL[\s\S]*?(?=\.p12__metrics\{)','',s)
+           s=re.sub(r'(?m)^\.p12__microscope\{[^\n]*\}\n','',s)
+           s=s.replace('.p12__layer,.p12__fragment{transition:border-color .18s,background-color .18s}.p12__layer:hover,.p12__fragment:hover{border-color:var(--metal);background:#2b3130}', '.p12__layer{transition:border-color .18s,background-color .18s}.p12__layer:hover{border-color:var(--metal);background:#2b3130}').replace('.p12__pair{padding:9px}.p12__pair-grid{grid-template-columns:1fr}','')
+           return re.sub(r'<div class="p12__microscope">[\s\S]*?(?=<h2 id="performance">)','',s)
+          for p in paths:
+           a=git('show',old+':'+p);b=Path(p).read_text()
+           assert strip(a)==strip(b),('scope outside craft',p)
+           assert b.count('data-specimen=')==6 and b.count('data-detail=')==3 and b.count('class="p12__ui-field-resolved"')==0
+           assert b.count('p12__ui-field p12__ui-field-resolved')==1
+           assert all(x in b for x in ['name@','name@example.com','p12__ui-measure'])
+           assert '<input' not in re.search(r'<div class="p12__microscope">[\s\S]*?(?=<h2 id="performance">)',b).group()
+           print('F2_B2_SOURCE_ONLY_CRAFT',p)
+          prior=Path('/tmp/f2-before');cur=Path('_site')
+          before={p.relative_to(prior).as_posix() for p in prior.rglob('*.html') if '.git' not in p.parts}
           after={p.relative_to(cur).as_posix() for p in cur.rglob('*.html')}
           assert before==after
-          changed=[];same=0
-          oldtitles=['What a Premium Website Really Means for a Service Business','Каким должен быть премиальный сайт для сервисного бизнеса']
-          newtitles=['What Makes a Premium Website? 8 Quality Acceptance Criteria','Премиальный сайт для бизнеса: 8 критериев качества и приёмки']
-          for p in sorted(before):
-           if (prior/p).read_bytes()==(cur/p).read_bytes():same+=1;continue
-           changed.append(p)
-           if p in article_paths:continue
+          changed={p for p in before if (prior/p).read_bytes()!=(cur/p).read_bytes()}
+          assert changed==paths,changed
+          for p in paths:
            a=(prior/p).read_text();b=(cur/p).read_text()
-           # Other article source unchanged; only dependent Related Decisions item can change.
-           if p.endswith('/index.html') and 'data-insight-v2-article' in a:
-            pattern=r'<a class="insight-v2-related-decisions__item"[^>]*data-related-id="premium-website"[^>]*>[\s\S]*?</a>'
-            aa=re.sub(pattern,'ARTICLE12_REGISTRY_ITEM',a);bb=re.sub(pattern,'ARTICLE12_REGISTRY_ITEM',b)
-            assert aa==bb and aa!=a and bb!=b,('unexpected article regression',p)
-           else:
-            assert p in {'insights/index.html','ru/insights/index.html'},('unexpected unrelated HTML difference',p)
-            # Hub can reflect only Article12 metadata. Log actual diff for inspection.
-            assert any(t in a for t in oldtitles) and any(t in b for t in newtitles)
-           print('F2_REGISTRY_DEPENDENT_HTML',p)
-           for l in list(difflib.unified_diff(a.splitlines(),b.splitlines(),n=0))[:30]:print(l[:500])
-          print('F2_HTML_REGRESSION',same,'byte-identical;',len(changed),'changed only Article12 and verified registry dependents',changed)
-          print('F2_SCOPE_7_FILES_46_URLS_PARITY_ARITHMETIC_REGRESSION_PASS')
+           assert a.split('</head>')[0]==b.split('</head>')[0] and strip(a)==strip(b),('compiled outside craft',p)
+          for p,sha in [('assets/img/insights/article12-premium-website-quality-hero.webp','cfa01ae4ab926b1853ad5c790b11109da22ef5b5bc02b7a2f99796ec2ffc8241'),('assets/img/insights/article12-premium-website-quality-og.png','a949e44b0edaef1870f26bfcef84c172b4462ac55a9f33ef54aa89b8228b4a73')]:
+           assert hashlib.sha256(Path(p).read_bytes()).hexdigest()==sha and (cur/p).read_bytes()==(prior/p).read_bytes()==Path(p).read_bytes()
+          print('F2_B2_COMPILED_EQUALITY',len(before)-len(changed),'of',len(before),'HTML byte-identical; changed only craft in two Article12 locales; SEO HEAD and artwork identical')
           PY
-      - name: Chromium WebKit local QA
+      - name: Targeted Chromium and WebKit visual QA
         shell: bash
         run: |
           set -euo pipefail
           npm install --prefix /tmp/f2pw --no-audit --no-fund --no-save playwright@1.56.1
           npx --prefix /tmp/f2pw playwright install --with-deps chromium webkit
           python -m http.server 8765 --bind 127.0.0.1 --directory _site >/tmp/f2-server.log 2>&1 &
-          mkdir -p /tmp/f2-local /tmp/f2-live
+          python -m http.server 8766 --bind 127.0.0.1 --directory /tmp/f2-before >/tmp/f2-before.log 2>&1 &
+          mkdir -p /tmp/f2-b2-local /tmp/f2-b2-live
           cat >/tmp/f2-browser.cjs <<'JS'
           const {chromium,webkit}=require('/tmp/f2pw/node_modules/playwright');
-          const root=process.env.PREVIEW_BASE||'http://127.0.0.1:8765',live=!!process.env.PREVIEW_BASE,out=live?'/tmp/f2-live':'/tmp/f2-local';
+          const live=!!process.env.PREVIEW_BASE,root=process.env.PREVIEW_BASE||'http://127.0.0.1:8765',before='http://127.0.0.1:8766',out=live?'/tmp/f2-b2-live':'/tmp/f2-b2-local';
           const routes={en:'/insights/what-a-premium-website-really-means-for-a-service-business/',ru:'/ru/insights/chto-znachit-premialnyy-sayt-dlya-servisnogo-biznesa/'};
-          const widths=live?[390,1440]:[320,375,390,430,844,932,1280,1440,1600];
+          const widths=live?[390,1440]:[320,390,430,1440];
           let checks=0,fail=[];const check=(x,l,extra='')=>{checks++;if(!x)fail.push(l+' '+extra)};
-          async function load(browser,lang,w,extra={}){
-           const ctx=await browser.newContext({viewport:{width:w,height:w<500?844:w<1000?430:900},hasTouch:w<500,reducedMotion:'reduce',...extra});
-           if(!live)await ctx.route('**/*',r=>r.request().url().startsWith(root+'/')?r.continue():r.abort());
+          async function load(browser,lang,w,base=root,extra={}){
+           const ctx=await browser.newContext({viewport:{width:w,height:w<500?844:900},hasTouch:w<500,reducedMotion:'reduce',...extra});
+           if(!live)await ctx.route('**/*',r=>r.request().url().startsWith(base+'/')?r.continue():r.abort());
            const p=await ctx.newPage(),errors=[];p.on('pageerror',e=>errors.push(String(e)));
-           const res=await p.goto(root+routes[lang],{waitUntil:'load',timeout:45000});return {ctx,p,errors,res};
+           const res=await p.goto(base+routes[lang]+'#craft',{waitUntil:'load',timeout:45000});await p.evaluate(()=>document.fonts.ready);return {ctx,p,errors,res};
           }
-          async function geometry(p,lang){return p.evaluate(async lang=>{
-           const t=document.querySelector('.p12__scroll'),th=t.querySelector('tbody th'),tr=t.getBoundingClientRect(),img=document.querySelector('.p12__hero img');
-           await img.decode();const ir=img.getBoundingClientRect(),fr=img.closest('figure').getBoundingClientRect(),ft=document.querySelector('.home-footer-golden-r3__cta'),action=ft.querySelector('.home-footer-golden-r3__action');
-           const fit=[...document.querySelectorAll('.p12__assembly,.p12__layer,.p12__inspect div,.p12__gate,.p12__matrix,.p12__pair,.p12__fragment,.p12__metric,.p12__audit,.p12__score,.p12__audit-table,.home-footer-golden-r3__cta')].every(e=>{const r=e.getBoundingClientRect();return r.left>=-1&&r.right<=innerWidth+1&&e.scrollWidth<=e.clientWidth+2});
-           const words=[];for(const cell of t.querySelectorAll('tbody th')){const b=cell.getBoundingClientRect(),node=cell.firstChild;for(const m of node.textContent.matchAll(/\S+/gu)){const r=document.createRange();r.setStart(node,m.index);r.setEnd(node,m.index+m[0].length);const boxes=[...r.getClientRects()];if(boxes.length!==1||boxes.some(x=>x.left<b.left-1||x.right>b.right+1))words.push(m[0]);}}
-           const before=[...document.querySelectorAll('[data-before]')].reduce((n,e)=>n+Number(e.dataset.before),0),after=[...document.querySelectorAll('[data-after]')].reduce((n,e)=>n+Number(e.dataset.after),0);
-           return {lang:document.documentElement.lang,overflow:document.documentElement.scrollWidth-document.documentElement.clientWidth,fit,rows:t.querySelectorAll('tbody tr').length,cols:t.querySelectorAll('thead th').length,gates:document.querySelectorAll('.p12__gate').length,layers:document.querySelectorAll('.p12__layer').length,pairs:document.querySelectorAll('.p12__fragment').length,before,after,sticky:getComputedStyle(th).position,scroll:t.scrollWidth-t.clientWidth,region:tr.width,evidenceWidth:t.querySelector('thead th:last-child').getBoundingClientRect().width,conditionWidth:t.querySelector('thead th:nth-child(2)').getBoundingClientRect().width,neighbor:tr.width-th.getBoundingClientRect().width,words,hero:img.complete&&img.naturalWidth===1672&&img.naturalHeight===941&&getComputedStyle(img).objectFit==='contain'&&Math.abs(ir.width/ir.height-1672/941)<.025&&fr.left>=-1&&fr.right<=innerWidth+1&&!!img.alt,cta:document.querySelectorAll('.home-footer-golden-r3__cta').length===1&&document.querySelectorAll('.insight-v2-article-cta').length===0&&action.getAttribute('href')===(lang==='ru'?'/ru':'')+'/contact/#project-intake',author:document.querySelector('[data-author-type]')?.dataset.authorType};
-          },lang)}
+          async function evaluate(p,lang,w){return p.evaluate(({lang,w})=>{
+           const root=document.querySelector('.p12__microscope'),specimens=[...root.querySelectorAll('.p12__specimen')],pairs=[...root.querySelectorAll('.p12__pair')];
+           const bad=[];for(const e of root.querySelectorAll('.p12__pair,.p12__fragment,.p12__specimen,.p12__ui-body,.p12__ui-brand,.p12__ui-field,.p12__ui-cta,.p12__ui-service,.p12__annotation,.p12__ui-error,.p12__ui-title,.p12__ui-copy,.p12__service-title,.p12__service-copy,.p12__ui-measure')){
+            const r=e.getBoundingClientRect();if(r.left< -1||r.right>innerWidth+1||e.scrollWidth>e.clientWidth+2)bad.push([e.className,Math.round(r.left),Math.round(r.right),e.scrollWidth,e.clientWidth]);
+           }
+           const color=s=>s.match(/[\d.]+/g).slice(0,3).map(Number),lum=a=>a.map(v=>{v/=255;return v<=.04045?v/12.92:((v+.055)/1.055)**2.4}).reduce((n,v,i)=>n+v*[.2126,.7152,.0722][i],0),ratio=(a,b)=>(Math.max(a,b)+.05)/(Math.min(a,b)+.05);
+           const contrast=[...root.querySelectorAll('.p12__ui-title,.p12__ui-copy,.p12__ui-label,.p12__ui-error,.p12__service-title,.p12__service-copy,.p12__ui-field-value,.p12__ui-overline')].map(e=>{const c=lum(color(getComputedStyle(e).color)),bg=e.closest('.p12__ui-service')?[248,243,233]:e.closest('.p12__ui-field')?[252,248,238]:e.closest('.p12__ui-hero')?[228,218,203]:[238,232,220];return ratio(c,lum(bg))});
+           const columns=pairs.every(e=>{const a=e.querySelector('[data-good="0"]').getBoundingClientRect(),b=e.querySelector('[data-good="1"]').getBoundingClientRect();return w<=650?b.top>=a.bottom-1:Math.abs(a.top-b.top)<2&&b.left>a.right});
+           const forms=[...root.querySelectorAll('.p12__ui-form')],focus=root.querySelector('.p12__ui-field-resolved'),field=getComputedStyle(focus);
+           const resolved=[...root.querySelectorAll('[data-good="1"] .p12__ui-service')],x=resolved.map(e=>e.querySelector('.p12__service-title').getBoundingClientRect().left);
+           const sizes=[...root.querySelectorAll('.p12__ui-copy,.p12__ui-field-value,.p12__service-title,.p12__service-copy,.p12__annotation p')].map(e=>parseFloat(getComputedStyle(e).fontSize));
+           return {overflow:document.documentElement.scrollWidth-document.documentElement.clientWidth,bad,pairs:pairs.length,specimens:specimens.length,columns,contrast:Math.min(...contrast),minText:Math.min(...sizes),noControls:root.querySelectorAll('button,input,textarea,select,a,[tabindex],[role="button"],form').length===0,brands:root.querySelectorAll('.p12__ui-brand').length,forms:forms.length,values:forms.every(e=>e.querySelector('.p12__ui-field-value').textContent==='name@'),error:forms[1].textContent.includes('name@example.com'),focus:field.outlineStyle==='solid'&&parseFloat(field.outlineWidth)>=2&&field.borderTopColor!==getComputedStyle(forms[0].querySelector('.p12__ui-field')).borderTopColor,aligned:resolved.length===3&&Math.max(...x)-Math.min(...x)<1,cta:document.querySelectorAll('.home-footer-golden-r3__cta').length===1&&document.querySelectorAll('.insight-v2-article-cta').length===0,lang:document.documentElement.lang,motion:getComputedStyle(specimens[0]).transitionDuration==='0s'};
+          },{lang,w})}
+          function verify(s,l,lang){check(s.overflow<=2&&s.bad.length===0,l+' no overflow/clipping',JSON.stringify(s.bad));check(s.pairs===3&&s.specimens===6&&s.brands===6&&s.columns,l+' pair geometry');check(s.contrast>=4.5&&s.minText>=13,l+' selected specimen text contrast and size',JSON.stringify(s));check(s.noControls&&s.forms===2&&s.values&&s.error&&s.focus,l+' static invalid state and focus');check(s.aligned,l+' consistent service alignment');check(s.cta&&s.lang===lang&&s.motion,l+' locale footer reduced motion');}
+          async function shots(p,prefix){for(let i=0;i<3;i++)await p.locator('.p12__pair').nth(i).screenshot({path:prefix+'-pair'+(i+1)+'.png',timeout:30000});}
           (async()=>{
            for(const [name,engine] of [['chromium',chromium],['webkit',webkit]]){
             const browser=await engine.launch({headless:true});
             for(const lang of ['en','ru']){
              for(const w of widths){
-              const {ctx,p,errors,res}=await load(browser,lang,w),l=name+'/'+lang+'/'+w,s=await geometry(p,lang);
-              check(res?.status()===200,l+' HTTP');check(s.lang===lang&&s.author==='organization'&&s.cta,l+' locale single CTA');
-              check(s.overflow<=2&&s.fit,l+' no overflow',JSON.stringify(s));check(s.rows===8&&s.cols===3&&s.gates===6&&s.layers===8&&s.pairs===6&&s.before===4&&s.after===15,l+' content math parity');
-              check(s.sticky==='sticky'&&s.neighbor>=45&&s.words.length===0,l+' criterion and neighbor',JSON.stringify(s));check(s.region>=759?s.scroll<=2:s.scroll>0,l+' conditional horizontal scroll',JSON.stringify(s));
-              check(s.evidenceWidth>=280&&s.conditionWidth>=200,l+' balanced evidence/condition columns',JSON.stringify(s));check(s.hero,l+' decoded full aspect Hero');check(errors.length===0,l+' runtime',errors.join('|'));
-              if(w===390||w===1440){
-               const prefix=out+'/'+name+'-'+lang+'-'+w;
-               check(await p.evaluate(()=>scrollY===0),l+' initial scroll');await p.screenshot({path:prefix+'-initial.png'});
-               for(const [key,sel] of [['hero','.p12__hero'],['assembly','.p12__assembly'],['rubric','.p12__scroll'],['gates','.p12__gates'],['microscope','.p12__microscope'],['metrics','.p12__metrics'],['audit','.p12__audit'],['cta','.home-footer-golden-r3__cta']])await p.locator(sel).first().screenshot({path:prefix+'-'+key+'.png',timeout:30000});
-               const og=await p.evaluate(async()=>{const i=new Image();i.src='/assets/img/insights/article12-premium-website-quality-og.png';await i.decode();return [i.naturalWidth,i.naturalHeight]});check(og[0]===1200&&og[1]===630,l+' OG decode');
-               const t=p.locator('.p12__scroll'),row=t.locator('tbody th').first();
-               if(s.scroll>1){
-                await t.evaluate(e=>e.scrollLeft=0);await t.focus();const x=(await row.boundingBox()).x;await p.keyboard.press('ArrowRight');
-                check(await t.evaluate(e=>e.scrollLeft>0),l+' ArrowRight');check(Math.abs((await row.boundingBox()).x-x)<3,l+' sticky while scroll');
-                await p.keyboard.press('End');check(await t.evaluate(e=>Math.abs(e.scrollLeft-(e.scrollWidth-e.clientWidth))<2),l+' End');
-                await p.keyboard.press('Home');check(await t.evaluate(e=>e.scrollLeft===0),l+' Home');
-                if(w===390){
-                 await t.evaluate(e=>{e.scrollLeft=0;window.scrollTo(0,e.getBoundingClientRect().top+scrollY-150)});
-                 const b=await t.boundingBox(),x=b.x+b.width*.85,y=Math.min(600,b.y+100);check(await p.evaluate(({x,y})=>!!document.elementFromPoint(x,y)?.closest('.p12__scroll'),{x,y}),l+' gesture hits matrix');
-                 if(name==='chromium'){const cd=await ctx.newCDPSession(p);await cd.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{x,y}]});for(let i=1;i<=8;i++){await cd.send('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[{x:x-i*18,y}]});await p.waitForTimeout(20)}await cd.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});await p.waitForTimeout(300);}
-                 else{await p.mouse.move(x,y);await p.mouse.wheel(180,0);await p.waitForTimeout(350);if(await t.evaluate(e=>e.scrollLeft===0)){await p.mouse.move(x,y+35);await p.mouse.wheel(240,0);await p.waitForTimeout(350);}}
-                 check(await t.evaluate(e=>e.scrollLeft>0),l+' native horizontal gesture');
-                }
-               }
-               const contrast=await p.evaluate(()=>{const rgb=s=>s.match(/[\d.]+/g).slice(0,3).map(Number),lum=a=>a.map(v=>{v/=255;return v<=.04045?v/12.92:((v+.055)/1.055)**2.4}).reduce((n,v,i)=>n+v*[.2126,.7152,.0722][i],0);return [...document.querySelectorAll('.p12__scroll thead th,.p12__scroll tbody tr:first-child td')].map(e=>{const c=getComputedStyle(e),a=lum(rgb(c.color)),b=lum(rgb(c.backgroundColor));return (Math.max(a,b)+.05)/(Math.min(a,b)+.05)});});
-               check(contrast.every(v=>v>=4.5),l+' matrix text contrast',JSON.stringify(contrast));
-               if(w===1440){const layer=p.locator('.p12__layer').first();await layer.hover();check(await layer.evaluate(e=>getComputedStyle(e).transitionDuration==='0s'),l+' reduced motion');const cta=p.locator('.home-footer-golden-r3__action');await cta.focus();check(await cta.evaluate(e=>getComputedStyle(e).outlineStyle!=='none'),l+' CTA focus');}
-               await p.goto(root+routes[lang]+'#premium-factors',{waitUntil:'load'});check(await p.evaluate(()=>scrollY>0&&document.querySelector('#premium-factors').getBoundingClientRect().top<300),l+' historic fragment');
-              }
+              const {ctx,p,errors,res}=await load(browser,lang,w),l=name+'/'+lang+'/'+w;
+              check(res?.status()===200&&errors.length===0,l+' HTTP/runtime',errors.join('|'));const s=await evaluate(p,lang,w);verify(s,l,lang);console.log('F2_B2_GEOMETRY',l,JSON.stringify(s));
+              await shots(p,out+'/after-'+name+'-'+lang+'-'+w);
+              if(w===390||w===1440){await p.locator('.p12__assembly').screenshot({path:out+'/after-'+name+'-'+lang+'-'+w+'-context.png'});}
               await ctx.close();
+              if(!live){const q=await load(browser,lang,w,before);check(q.res?.status()===200&&await q.p.locator('.p12__pair').count()===3,l+' genuine before baseline');await shots(q.p,out+'/before-'+name+'-'+lang+'-'+w);await q.ctx.close();}
              }
              if(!live){
-              for(const [scale,w] of [[1.25,320],[1.5,320],[1.25,390],[1.5,390],[1.5,430]]){
-               const {ctx,p}=await load(browser,lang,w);
-               await p.evaluate(scale=>{const es=[...document.querySelectorAll('.insight-v2-article h1,.insight-v2-article h2,.insight-v2-article h3,.insight-v2-article p,.insight-v2-article li,.insight-v2-article th,.insight-v2-article td,.p12 strong,.p12 small,.p12 b,.p12 figcaption')],sizes=es.map(e=>parseFloat(getComputedStyle(e).fontSize));es.forEach((e,i)=>e.style.setProperty('font-size',sizes[i]*scale+'px','important'));},scale);
-               const s=await geometry(p,lang);check(s.overflow<=2&&s.fit&&s.words.length===0&&s.neighbor>=45&&s.evidenceWidth>=280&&s.conditionWidth>=200&&s.hero,name+'/'+lang+' scale '+scale+' '+w,JSON.stringify(s));
-               if(scale===1.5)await p.locator('.p12__scroll').screenshot({path:out+'/'+name+'-'+lang+'-'+w+'-rubric-scale150.png'});await ctx.close();
+              for(const [scale,w] of [[1.25,320],[1.5,320],[1.5,390],[1.5,430]]){
+               const {ctx,p}=await load(browser,lang,w);await p.evaluate(scale=>{const els=[...document.querySelectorAll('.p12__microscope h3,.p12__microscope p,.p12__microscope strong,.p12__microscope span,.p12__ui-error,.p12__ui-brand,.p12__ui-field')],sizes=els.map(e=>parseFloat(getComputedStyle(e).fontSize));els.forEach((e,i)=>e.style.setProperty('font-size',sizes[i]*scale+'px','important'));},scale);
+               const s=await evaluate(p,lang,w);verify(s,name+'/'+lang+'/'+w+' scale '+scale,lang);if(scale===1.5&&w===320)await shots(p,out+'/after-'+name+'-'+lang+'-'+w+'-scale150');await ctx.close();
               }
-              const {ctx,p,res}=await load(browser,lang,320,{javaScriptEnabled:false});const s=await geometry(p,lang);check(res?.status()===200&&s.rows===8&&s.gates===6&&s.scroll>0&&s.fit&&s.overflow<=2&&s.hero&&s.cta,name+'/'+lang+' no JS',JSON.stringify(s));await ctx.close();
+              const {ctx,p,res}=await load(browser,lang,320,root,{javaScriptEnabled:false});check(res?.status()===200,name+'/'+lang+' no JS HTTP');verify(await evaluate(p,lang,320),name+'/'+lang+' no JS',lang);await ctx.close();
              }
-             const ctx=await browser.newContext({viewport:{width:390,height:844},reducedMotion:'reduce'});if(!live)await ctx.route('**/*',r=>r.request().url().startsWith(root+'/')?r.continue():r.abort());
-             const p=await ctx.newPage();await p.goto(root+(lang==='en'?'/insights/website-builder-or-custom-website-what-a-service-business-should-choose/':'/ru/insights/konstruktor-sayta-ili-sayt-na-zakaz-chto-vybrat-servisnomu-biznesu/'),{waitUntil:'load'});
-             check(await p.locator('.f1__hero-visual img').evaluate(e=>e.complete&&e.naturalWidth===1672)&&await p.locator('.home-footer-golden-r3__cta').count()===1&&await p.locator('.insight-v2-article-cta').count()===0,name+'/'+lang+' Article06 regression');await ctx.close();
             }
             await browser.close();
            }
-           console.log('F2_BROWSER_QA',live?'live':'local',checks,'checks',fail.length,'failures');if(fail.length){console.error(fail.join('\n'));process.exitCode=1}
+           console.log('F2_B2_BROWSER_QA',live?'live':'local',checks,'checks',fail.length,'failures');if(fail.length){console.error(fail.join('\n'));process.exitCode=1}
           })().catch(e=>{console.error(e);process.exitCode=1});
           JS
           node /tmp/f2-browser.cjs
-      - name: Local screenshot evidence
+      - name: Local before and after screenshot evidence
         uses: actions/upload-artifact@v4
+        if: always()
         with:
-          name: f2-article12-local-evidence
-          path: /tmp/f2-local/*.png
+          name: f2-b2-article12-local-before-after
+          path: /tmp/f2-b2-local/*.png
           if-no-files-found: error
       - name: Publish immutable compiled only
         shell: bash
         run: |
           set -euo pipefail
-          dest='agent/insights-f2-article12-balanced-compiled-20261201'
+          dest='agent/insights-f2-article12-precision-detail-compiled-20261201'
           if git ls-remote --heads origin "refs/heads/$dest" | grep -q .; then echo 'Immutable branch exists; refusing overwrite'; exit 1; fi
           tmp="$(mktemp -d)"
           cp -a _site/. "$tmp/"
@@ -246,9 +156,9 @@ jobs:
           find . -mindepth 1 -maxdepth 1 ! -name .git -exec rm -rf -- {} +
           cp -a "$tmp"/. .
           git add -A
-          git commit -m 'preview: Article12 compiled Jekyll from d961735714eca0f30c89fe9e5f049e2acca175c5'
+          git commit -m 'preview: Article12 compiled Jekyll from 2cecdb0ae0df6245a6f9bd8968f48f53cb72ff52'
           git push origin "HEAD:refs/heads/$dest"
-          echo "F2_COMPILED_SHA=$(git rev-parse HEAD)"
+          echo "F2_B2_COMPILED_SHA=$(git rev-parse HEAD)"
       - name: Confirm live HTTP noindex and bytes
         shell: bash
         env:
@@ -270,25 +180,25 @@ jobs:
            if base:break
            time.sleep(10)
           assert base,'Cloudflare immutable deployment not confirmed'
-          print('F2_IMMUTABLE_BASE='+base,flush=True)
+          print('F2_B2_IMMUTABLE_BASE='+base,flush=True)
           with open(os.environ['GITHUB_ENV'],'a') as f:f.write('PREVIEW_BASE='+base+'\n')
           PY
           BASE="$(grep '^PREVIEW_BASE=' "$GITHUB_ENV" | tail -1 | cut -d= -f2-)"
           for route in /insights/what-a-premium-website-really-means-for-a-service-business/ /ru/insights/chto-znachit-premialnyy-sayt-dlya-servisnogo-biznesa/; do
            h="$(mktemp)";p="$(mktemp)"
            status="$(curl -L -sS --max-time 30 -D "$h" -o "$p" -w '%{http_code}' "$BASE$route")"
-           echo "F2_LIVE $route HTTP=$status";test "$status" = 200
+           echo "F2_B2_LIVE $route HTTP=$status";test "$status" = 200
            grep -i '^x-robots-tag:' "$h";grep -iq '^x-robots-tag:.*noindex' "$h"
-           grep -q 'p12__assembly' "$p";grep -q 'data-score="15"' "$p";grep -q 'data-home-footer-golden-r3' "$p"
+           grep -q 'data-specimen="3-1"' "$p";grep -q 'data-score="15"' "$p";grep -q 'data-home-footer-golden-r3' "$p"
            grep -q 'class="home-footer-golden-r3__cta"' "$p";if grep -q 'class="insight-v2-article-cta"' "$p"; then exit 1; fi
            cmp "$p" ".$route/index.html"
           done
           for route in /assets/img/insights/article12-premium-website-quality-hero.webp /assets/img/insights/article12-premium-website-quality-og.png; do
            target="$(mktemp)";status="$(curl -L -sS --max-time 30 -o "$target" -w '%{http_code}' "$BASE$route")";test "$status" = 200
-           cmp "$target" ".$route";sha256sum "$target";echo "F2_FINAL_LIVE_ASSET_BYTES $route HTTP=$status"
+           cmp "$target" ".$route";sha256sum "$target";echo "F2_B2_FINAL_LIVE_ASSET_BYTES $route HTTP=$status"
           done
           for route in /assets/css/insights-editorial-v2.css /assets/js/insights-editorial-v2.js /assets/css/header-system-v1.css /assets/js/header-system-v1.js /assets/social/proai-home-og-en-r1-1.png /assets/social/proai-home-og-ru-r1-1.png /assets/img/insights/article08-ai-agent-vs-automation-hero.webp /assets/img/insights/article08-ai-agent-vs-automation-og.png /contact/ /ru/contact/ /websites-branding/ /ru/websites-branding/ /insights/ /ru/insights/; do
-           code="$(curl -L -sS --max-time 30 -o /dev/null -w '%{http_code}' "$BASE$route")";echo "F2_RESOURCE $route $code";test "$code" = 200
+           code="$(curl -L -sS --max-time 30 -o /dev/null -w '%{http_code}' "$BASE$route")";echo "F2_B2_RESOURCE $route $code";test "$code" = 200
           done
       - name: Actual deployed browser QA
         shell: bash
@@ -297,6 +207,6 @@ jobs:
       - name: Genuine live screenshots
         uses: actions/upload-artifact@v4
         with:
-          name: f2-article12-live-evidence
-          path: /tmp/f2-live/*.png
+          name: f2-b2-article12-live-evidence
+          path: /tmp/f2-b2-live/*.png
           if-no-files-found: error

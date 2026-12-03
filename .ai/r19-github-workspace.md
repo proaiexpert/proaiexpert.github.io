@@ -1,0 +1,1 @@
+R19 verifies that OpenCode can create a separate work branch, commit a documentation-only change through its repository-scoped GitHub connection, and open a draft pull request for review.

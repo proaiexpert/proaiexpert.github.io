@@ -1,0 +1,70 @@
+name: R4-A exact baseline live production verification
+on:
+  push:
+    branches: [qa/insights-r4-a-20261212]
+    paths: [.github/workflows/insights-r4-a-origin.yml]
+permissions:
+  contents: read
+jobs:
+  origin:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 3da856c54bbf966fb645b3b11675b60b7abcccc6
+      - name: Canonical baseline and fresh HTTPS GET
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = 3da856c54bbf966fb645b3b11675b60b7abcccc6
+          export GEM_HOME="$(ruby -e 'puts Gem.user_dir')"
+          export PATH="$GEM_HOME/bin:$PATH"
+          gem install --user-install jekyll -v 4.3.4 --no-document
+          gem install --user-install webrick --no-document
+          python scripts/apply-social-preview-defaults.py --mode source --root .
+          jekyll build --source . --destination _site
+          python scripts/apply-social-preview-defaults.py --mode site --root _site
+          python -m pip install requests beautifulsoup4 --quiet
+          mkdir -p /tmp/r4-origin
+          python - <<'PY'
+          import requests,concurrent.futures,hashlib,time,json
+          from pathlib import Path
+          from urllib.parse import urlparse
+          from bs4 import BeautifulSoup
+          routes=["/insights/what-happens-after-a-lead-arrives/","/ru/insights/chto-proiskhodit-posle-zayavki/","/insights/does-your-service-business-need-a-multilingual-website/","/ru/insights/sayt-dlya-russkoyazychnogo-biznesa-v-ssha/","/insights/how-to-evaluate-a-website-proposal/","/ru/insights/kak-proverit-predlozhenie-na-sayt-v-ssha/","/insights/ai-ready-website-for-business/","/ru/insights/ai-ready-sayt-dlya-biznesa/","/insights/ai-search-optimization-for-service-businesses/","/ru/insights/ai-search-optimization-dlya-servisnogo-biznesa/","/insights/website-builder-or-custom-website-what-a-service-business-should-choose/","/ru/insights/konstruktor-sayta-ili-sayt-na-zakaz-chto-vybrat-servisnomu-biznesu/","/insights/where-automation-delivers-its-first-real-roi/","/ru/insights/gde-avtomatizatsiya-daet-pervuyu-realnuyu-polzu-biznesu/","/insights/ai-agent-or-automation-what-your-business-actually-needs/","/ru/insights/ai-agent-ili-avtomatizatsiya-chto-nuzhno-biznesu/","/insights/process-clarity-comes-before-scalable-automation/","/ru/insights/arkhitektura-vkhodyashchego-potoka-poryadok-v-zayavkakh/","/insights/why-service-business-websites-fail-to-convert-high-intent-visitors/","/ru/insights/arkhitektura-konversii-gde-sayt-teryaet-klienta-eshche-do-pervogo-kontakta/","/insights/how-much-does-a-business-website-cost-in-2026-a-strategic-budget-view/","/ru/insights/ekonomika-proekta-pochemu-otsenka-po-stranitsam-oshibochna/","/insights/what-a-premium-website-really-means-for-a-service-business/","/ru/insights/chto-znachit-premialnyy-sayt-dlya-servisnogo-biznesa/","/insights/repair-redesign-or-rebuild-your-business-website/","/ru/insights/peredelat-sayt-ili-sozdat-novyy-kak-vybrat/","/insights/","/ru/insights/"]
+          extras=['/websites-branding/','/ru/websites-branding/','/ai-systems/','/ru/ai-systems/','/contact/','/ru/contact/','/case-studies/','/ru/case-studies/','/robots.txt','/sitemap.xml']
+          def check(route):
+           url='https://proai-expert.com'+route
+           p=Path('_site'+route+('index.html' if route.endswith('/') else ''))
+           expected=p.read_bytes() if p.exists() else None
+           def fetch(fresh):
+            try:
+             res=requests.get(url,params={'r4_verify':str(time.time_ns())} if fresh else None,headers={'User-Agent':'ProAI-R4-QA/1.0','Cache-Control':'no-cache, no-store','Pragma':'no-cache'} if fresh else {'User-Agent':'ProAI-R4-QA/1.0'},timeout=25)
+             soup=BeautifulSoup(res.content,'html.parser') if route.endswith('/') else None
+             h=res.headers
+             d={'status':res.status_code,'url':res.url,'redirects':[(x.status_code,x.url,x.headers.get('Location')) for x in res.history],'cache':h.get('CF-Cache-Status'),'age':h.get('Age'),'date':h.get('Date'),'etag':h.get('ETag'),'cf_ray':h.get('CF-Ray'),'robots':h.get('X-Robots-Tag'),'sha256':hashlib.sha256(res.content).hexdigest(),'exact_bytes':res.content==expected if expected else None}
+             if soup:
+              canon=soup.find('link',rel='canonical');meta=soup.find('meta',attrs={'name':'robots'});d.update(canonical=canon.get('href') if canon else None,meta_robots=meta.get('content') if meta else None,title=soup.title.get_text() if soup.title else None,h1=[x.get_text(' ',strip=True) for x in soup.select('h1')],intake=bool(soup.select('#project-intake')))
+              if expected:
+               e=BeautifulSoup(expected,'html.parser');d['main_equal']=bool(soup.select_one('main') and e.select_one('main') and soup.select_one('main').get_text(' ',strip=True)==e.select_one('main').get_text(' ',strip=True))
+             if route in ['/robots.txt','/sitemap.xml']:d['body']=res.text
+             return d
+            except Exception as ex:return {'error':str(ex)}
+           return {'route':route,'normal':fetch(False),'fresh':fetch(True)}
+          with concurrent.futures.ThreadPoolExecutor(max_workers=6) as pool:out=list(pool.map(check,routes+extras))
+          for row in out:
+           print('R4_ORIGIN',row['route'],json.dumps({k:{a:b for a,b in v.items() if a!='body'} for k,v in row.items() if k!='route'},ensure_ascii=False))
+          Path('/tmp/r4-origin/production.json').write_text(json.dumps(out,ensure_ascii=False,indent=2))
+          for url in ['https://developers.google.com/search/docs/appearance/ai-features','https://developers.google.com/search/docs/fundamentals/ai-optimization-guide']:
+           try:
+            res=requests.get(url,timeout=25);print('R4_GOOGLE',res.status_code,res.url,[(x.status_code,x.url) for x in res.history])
+           except Exception as e: print('R4_GOOGLE_ERROR',str(e))
+          PY
+        env:
+          PYTHONUNBUFFERED: "1"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: r4-a-production-evidence
+          path: /tmp/r4-origin/
+          if-no-files-found: error

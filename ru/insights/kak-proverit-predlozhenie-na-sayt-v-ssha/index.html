@@ -4,6 +4,11 @@ lang: ru
 insight_id: proposal-evaluation
 permalink: /ru/insights/kak-proverit-predlozhenie-na-sayt-v-ssha/
 article_index: "03"
+footer_cta:
+  title: "Что на самом деле входит в предложение на разработку сайта?"
+  summary: "Разберём объём работ, ответственность, доступы и критерии приёмки до подписания. Разбор не заменяет юридическую проверку договора."
+  action_label: "Проверить предложение на сайт"
+  action_href: "/ru/contact/#project-intake"
 signal:
   - label: "РЕШЕНИЕ"
     text: "Сначала нормализуйте объём, ответственность, контроль, зависимости, приёмку и поддержку — и только потом сравнивайте цену."
@@ -64,6 +69,176 @@ toc:
     label: "Проверьте предложение до того, как проект станет переделкой"
     short: "Проверьте предложение до того, как…"
 ---
+<style>
+/* Article 03 only — procurement editorial system. The DOM is the single source of evidence. */
+.p03-normalizer,.p03-matrix{
+ --p03-ink:#111d2a;--p03-ivory:#f1e9da;--p03-slate:#b7c5cd;--p03-copper:#ce9b76;
+ --p03-rule:#3b4a57;--p03-surface:#172532;--p03-paperline:#c9bdad;
+ box-sizing:border-box;min-width:0;overflow-wrap:anywhere;color:var(--p03-ivory);
+}
+.p03-normalizer *,.p03-matrix *{box-sizing:border-box}
+.p03-normalizer{margin:26px 0 30px;padding:0;border:1px solid #59616a;background:var(--p03-ink);container: p03-scope / inline-size;box-shadow:0 14px 34px #0003}
+.p03-normalizer__mast{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:end;gap:18px;padding:clamp(16px,3vw,30px);background:linear-gradient(125deg,#233442,#111d2a 75%);border-bottom:1px solid var(--p03-rule)}
+.p03-kicker{display:block;color:var(--p03-copper);font:700 .72rem/1.45 Inter,system-ui,sans-serif;letter-spacing:.065em;text-transform:uppercase}
+.p03-normalizer__title{display:block;font:500 clamp(1.55rem,3.1vw,2.3rem)/1.12 Georgia,serif;letter-spacing:-.025em;color:var(--p03-ivory);margin:10px 0 0}
+.p03-normalizer__count{display:block;text-align:right;color:var(--p03-ivory);font:500 3.45rem/.86 Georgia,serif;font-variant-numeric:lining-nums tabular-nums}
+.p03-normalizer__count small{display:block;font:650 .72rem/1.35 Inter,system-ui,sans-serif;color:var(--p03-slate);margin-top:10px;max-width:10em}
+.p03-normalizer__intro{margin:0!important;padding:13px 20px;color:var(--p03-slate)!important;font-size:.86rem;line-height:1.55;border-bottom:1px solid var(--p03-rule)}
+.p03-normalizer__sheet{margin:0!important;padding:0!important;background:var(--p03-ivory);color:var(--p03-ink)}
+.p03-normalizer__row{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);border-bottom:1px solid var(--p03-paperline)}
+.p03-normalizer__row dt{grid-column:1/-1;padding:10px 16px;background:#e4d9c7;color:#304453;font:700 .78rem/1.4 Inter,system-ui,sans-serif;border-bottom:1px solid var(--p03-paperline)}
+.p03-normalizer__row dd{min-width:0;margin:0;padding:12px 16px 15px;font:500 .91rem/1.52 Inter,system-ui,sans-serif;color:#192b39}
+.p03-normalizer__row dd+dd{border-left:1px solid var(--p03-paperline)}
+.p03-normalizer__tag{display:block;font:750 .72rem/1.4 Inter,system-ui,sans-serif;letter-spacing:.045em;color:#795135;margin-bottom:7px}
+.p03-normalizer__unknown{color:#69482f;font-weight:650}
+.p03-normalizer__note{display:grid;grid-template-columns:3px minmax(0,1fr);gap:12px;margin:0!important;padding:17px 20px;color:var(--p03-ivory)!important;font-size:.87rem;line-height:1.55}
+.p03-normalizer__note::before{content:"";background:var(--p03-copper)}
+@container p03-scope (width >= 42rem){
+ .p03-normalizer__row{grid-template-columns:minmax(0,.62fr) minmax(0,1fr) minmax(0,1fr)}
+ .p03-normalizer__row dt{grid-column:auto;border-bottom:0;border-right:1px solid var(--p03-paperline);padding:14px 16px}
+}
+@container p03-scope (width < 25rem){
+ .p03-normalizer__mast{grid-template-columns:minmax(0,1fr);gap:10px}
+ .p03-normalizer__count{text-align:left;font-size:2.75rem;display:flex;align-items:baseline;gap:10px;flex-wrap:wrap}
+ .p03-normalizer__count small{margin:0;max-width:none}
+ .p03-normalizer__row{grid-template-columns:minmax(0,1fr)}
+ .p03-normalizer__row dd+dd{border-left:0;border-top:1px dashed var(--p03-paperline)}
+ .p03-normalizer__row dd,.p03-normalizer__row dt{padding-inline:14px}
+}
+/* Single semantic table. Grid only changes presentation; roles and headers stay explicit.
+   Width thresholds depend on font-relative available reading width, not device names. */
+.insight-v2__prose .p03-matrix.insight-v2-table-wrap{
+ position:relative;width:min(1100px,calc(100vw - 333px));max-width:none;margin:30px 0 36px!important;
+ border:0;overflow:visible!important;container:p03-matrix / inline-size;scroll-margin-top:100px;
+}
+@media(max-width:1180px){.insight-v2__prose .p03-matrix.insight-v2-table-wrap{width:min(1100px,calc(100vw - 284px))}}
+@media(max-width:980px){.insight-v2__prose .p03-matrix.insight-v2-table-wrap{width:100%;max-width:100%}}
+.insight-v2__prose .p03-matrix .insight-v2-decision-table{
+ display:block;position:relative;width:100%;min-width:0;max-width:100%;table-layout:auto;border-collapse:separate;border-spacing:0;
+ font:500 .875rem/1.52 Inter,system-ui,sans-serif;letter-spacing:0;color:var(--p03-ivory);border:0;
+}
+.p03-matrix .insight-v2-decision-table caption{
+ display:block;width:100%;text-align:left;padding:14px 0 15px;border-top:1px solid #61717d;
+ color:var(--p03-ivory);font:600 1rem/1.4 Inter,system-ui,sans-serif;letter-spacing:0;overflow-wrap:anywhere;
+}
+.p03-matrix .insight-v2-decision-table thead{position:absolute;width:1px;height:1px;margin:-1px;padding:0;border:0;clip:rect(0,0,0,0);clip-path:inset(50%);overflow:hidden;white-space:nowrap}
+.p03-matrix .insight-v2-decision-table tbody{display:grid;grid-template-columns:minmax(0,1fr);gap:10px;min-width:0}
+.p03-matrix .insight-v2-decision-table tbody tr{
+ display:grid;grid-template-columns:minmax(0,1fr);min-width:0;width:100%;max-width:100%;
+ border:1px solid var(--p03-rule);background:var(--p03-surface);border-radius:2px;
+}
+.insight-v2__prose .p03-matrix .insight-v2-decision-table th,.insight-v2__prose .p03-matrix .insight-v2-decision-table td{
+ display:block;position:static;box-sizing:border-box;width:auto;min-width:0;max-width:none;
+ padding:10px 13px;text-align:left;white-space:normal;overflow-wrap:anywhere;word-break:normal;hyphens:none;
+ border:0;border-bottom:1px solid var(--p03-rule);color:var(--p03-ivory);background:transparent;font:inherit;letter-spacing:0;text-transform:none;
+}
+.insight-v2__prose .p03-matrix .insight-v2-decision-table th:first-child,
+.insight-v2__prose .p03-matrix .insight-v2-decision-table td:first-child,
+.insight-v2__prose .p03-matrix .insight-v2-decision-table th:last-child,
+.insight-v2__prose .p03-matrix .insight-v2-decision-table td:last-child{width:auto;min-width:0;max-width:none;white-space:normal}
+.insight-v2__prose .p03-matrix .insight-v2-decision-table tbody th[scope="row"]{
+ background:#223342;color:var(--p03-ivory);font-size:1.075em;font-weight:700;line-height:1.35;border-left:3px solid var(--p03-copper);padding:13px;
+}
+.p03-matrix .p03-cell-label{display:block;color:var(--p03-slate);font-weight:700;font-size:.84em;line-height:1.4;margin:0 0 4px;letter-spacing:.005em}
+.p03-matrix .p03-cell-value{display:block;min-width:0}
+.p03-matrix .p03-index{display:inline-block;margin-right:8px;color:var(--p03-copper);font-size:.8em;font-variant-numeric:tabular-nums}
+.insight-v2__prose .p03-matrix .insight-v2-decision-table tbody tr>td:last-child{border-bottom:0}
+.p03-matrix--three{--p03-cols:minmax(0,.78fr) minmax(0,1.25fr) minmax(0,1fr)}
+.p03-matrix--ledger{--p03-cols:minmax(0,.9fr) minmax(0,1.15fr) minmax(0,.95fr) minmax(0,1fr) minmax(0,.95fr) minmax(0,1.15fr) minmax(0,.9fr) minmax(0,1fr)}
+.p03-matrix--handoff,.p03-matrix--responsibility{--p03-cols:minmax(0,.88fr) minmax(0,1.15fr) minmax(0,1fr) minmax(0,1fr) minmax(0,1fr) minmax(0,1.14fr) minmax(0,.9fr)}
+.p03-matrix--control,.p03-matrix--acceptance{--p03-cols:minmax(0,.85fr) repeat(4,minmax(0,1fr))}
+.p03-matrix--compare{--p03-cols:minmax(0,1.06fr) repeat(3,minmax(0,1.12fr) minmax(0,.68fr))}
+.p03-matrix--compare tbody td:nth-child(even){background:#21313e!important;border-bottom:0!important;padding-bottom:6px!important;border-top:1px solid #60717e!important}
+.p03-matrix--compare tbody td:nth-child(odd){background:#21313e!important;color:#d5dfe4!important;padding-top:5px!important}
+.p03-matrix--compare tbody td:nth-child(odd) .p03-cell-label{color:#c6a88d}
+.p03-matrix--compare tbody td:nth-child(odd) .p03-cell-value{font-size:.96em}
+.p03-matrix .p03-specimen{
+ background:var(--p03-ivory)!important;color:var(--p03-ink);border:1px solid var(--p03-paperline)!important;
+ box-shadow:0 9px 24px #0003;margin-block:6px;
+}
+.insight-v2__prose .p03-matrix .insight-v2-decision-table .p03-specimen>th[scope="row"]{
+ grid-column:1/-1;background:#101e2b;color:var(--p03-ivory);border-left:4px solid var(--p03-copper);
+ padding:19px 18px;font:500 1.42rem/1.22 Georgia,serif;letter-spacing:0;
+}
+.p03-specimen__name{display:block;font:750 .71rem/1.4 Inter,system-ui,sans-serif;letter-spacing:.065em;color:var(--p03-copper);margin-bottom:7px;text-transform:uppercase}
+.p03-specimen .p03-index{display:none!important}
+.insight-v2__prose .p03-matrix .insight-v2-decision-table .p03-specimen>td{
+ background:transparent;color:#20313f;border:0;border-bottom:1px solid var(--p03-paperline);padding:14px 17px;font-size:.94rem;line-height:1.48;
+}
+.p03-matrix .p03-specimen .p03-cell-label{display:block!important;color:#765033;font-size:.79em;margin-bottom:6px}
+.insight-v2__prose .p03-matrix .insight-v2-decision-table .p03-specimen>td:last-child{border-bottom:0}
+.insight-v2__prose .p03-matrix .insight-v2-decision-table .p03-risk>td:nth-child(6){background:#dce5e4;color:#142b37;border-left:3px solid #537d86;font-weight:650}
+.insight-v2__prose .p03-matrix .insight-v2-decision-table .p03-risk>td:nth-child(8){background:#f0dcca;color:#3d2c21;border-left:3px solid #9d6039}
+.insight-v2__prose .p03-matrix .insight-v2-decision-table .p03-control>td:nth-child(5){background:#e3d9c7;border-left:3px solid #9d6039}
+.p03-matrix__note{font-size:.85rem;line-height:1.55;color:#c6d1d8!important;margin:0 0 12px!important;padding:0 0 0 12px;border-left:2px solid #b88963;max-width:74ch}
+@container p03-matrix (width >= 38rem){
+ .p03-matrix--three tbody tr:not(.p03-specimen),.p03-matrix--acceptance tbody tr:not(.p03-specimen),.p03-matrix--control tbody tr:not(.p03-specimen){grid-template-columns:repeat(2,minmax(0,1fr))}
+ .p03-matrix--three tbody tr>th[scope="row"],.p03-matrix--acceptance tbody tr>th[scope="row"],.p03-matrix--control tbody tr>th[scope="row"]{grid-column:1/-1}
+ .p03-matrix .insight-v2-decision-table tbody tr.p03-specimen{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .p03-matrix .p03-risk>td:nth-child(2),.p03-matrix .p03-risk>td:nth-child(8){grid-column:1/-1}
+ .p03-matrix .p03-specimen>td:nth-child(even){border-right:1px solid var(--p03-paperline)!important}
+ .p03-matrix .p03-risk>td:nth-child(2),.p03-matrix .p03-risk>td:nth-child(8){border-right:0!important}
+ .p03-matrix--handoff tbody tr,.p03-matrix--responsibility tbody tr,.p03-matrix--ledger tbody tr:not(.p03-specimen){grid-template-columns:repeat(2,minmax(0,1fr))}
+ .p03-matrix--handoff tbody th[scope="row"],.p03-matrix--responsibility tbody th[scope="row"],.p03-matrix--ledger tbody th[scope="row"]{grid-column:1/-1}
+}
+/* True aligned comparison when the reading field can sustain all columns. */
+@container p03-matrix (width >= 43rem){
+:is(.p03-matrix--three) .insight-v2-decision-table thead{display:block;position:static;width:100%;height:auto;margin:0;clip:auto;clip-path:none;overflow:visible;white-space:normal}
+:is(.p03-matrix--three) .insight-v2-decision-table thead tr,:is(.p03-matrix--three) .insight-v2-decision-table tbody tr:not(.p03-specimen){display:grid;grid-template-columns:var(--p03-cols);gap:0;border-radius:0}
+:is(.p03-matrix--three) .insight-v2-decision-table tbody{gap:0}
+.insight-v2__prose :is(.p03-matrix--three) .insight-v2-decision-table thead th{font-size:.82em;font-weight:700;background:#253747;color:#e3d7c7;border-bottom:1px solid #71808b;padding:12px 10px}
+.insight-v2__prose :is(.p03-matrix--three) .insight-v2-decision-table tbody tr:not(.p03-specimen)>th[scope="row"]{grid-column:auto;font-size:1em;padding:12px 10px;border-left:2px solid var(--p03-copper)}
+.insight-v2__prose :is(.p03-matrix--three) .insight-v2-decision-table tbody tr:not(.p03-specimen)>td{padding:12px 10px;border-bottom:0;border-left:1px solid var(--p03-rule);background:#172532}
+:is(.p03-matrix--three) tbody tr:not(.p03-specimen) .p03-cell-label,:is(.p03-matrix--three) tbody tr:not(.p03-specimen) .p03-index{display:none}
+:is(.p03-matrix--three) .insight-v2-decision-table tbody tr:not(.p03-specimen){border-top:0}
+:is(.p03-matrix--three) .p03-specimen{margin-block:10px}
+}
+@container p03-matrix (width >= 54rem){
+:is(.p03-matrix--control,.p03-matrix--acceptance) .insight-v2-decision-table thead{display:block;position:static;width:100%;height:auto;margin:0;clip:auto;clip-path:none;overflow:visible;white-space:normal}
+:is(.p03-matrix--control,.p03-matrix--acceptance) .insight-v2-decision-table thead tr,:is(.p03-matrix--control,.p03-matrix--acceptance) .insight-v2-decision-table tbody tr:not(.p03-specimen){display:grid;grid-template-columns:var(--p03-cols);gap:0;border-radius:0}
+:is(.p03-matrix--control,.p03-matrix--acceptance) .insight-v2-decision-table tbody{gap:0}
+.insight-v2__prose :is(.p03-matrix--control,.p03-matrix--acceptance) .insight-v2-decision-table thead th{font-size:.82em;font-weight:700;background:#253747;color:#e3d7c7;border-bottom:1px solid #71808b;padding:12px 10px}
+.insight-v2__prose :is(.p03-matrix--control,.p03-matrix--acceptance) .insight-v2-decision-table tbody tr:not(.p03-specimen)>th[scope="row"]{grid-column:auto;font-size:1em;padding:12px 10px;border-left:2px solid var(--p03-copper)}
+.insight-v2__prose :is(.p03-matrix--control,.p03-matrix--acceptance) .insight-v2-decision-table tbody tr:not(.p03-specimen)>td{padding:12px 10px;border-bottom:0;border-left:1px solid var(--p03-rule);background:#172532}
+:is(.p03-matrix--control,.p03-matrix--acceptance) tbody tr:not(.p03-specimen) .p03-cell-label,:is(.p03-matrix--control,.p03-matrix--acceptance) tbody tr:not(.p03-specimen) .p03-index{display:none}
+:is(.p03-matrix--control,.p03-matrix--acceptance) .insight-v2-decision-table tbody tr:not(.p03-specimen){border-top:0}
+:is(.p03-matrix--control,.p03-matrix--acceptance) .p03-specimen{margin-block:10px}
+}
+@container p03-matrix (width >= 66rem){
+:is(.p03-matrix--ledger,.p03-matrix--handoff,.p03-matrix--responsibility,.p03-matrix--compare) .insight-v2-decision-table thead{display:block;position:static;width:100%;height:auto;margin:0;clip:auto;clip-path:none;overflow:visible;white-space:normal}
+:is(.p03-matrix--ledger,.p03-matrix--handoff,.p03-matrix--responsibility,.p03-matrix--compare) .insight-v2-decision-table thead tr,:is(.p03-matrix--ledger,.p03-matrix--handoff,.p03-matrix--responsibility,.p03-matrix--compare) .insight-v2-decision-table tbody tr:not(.p03-specimen){display:grid;grid-template-columns:var(--p03-cols);gap:0;border-radius:0}
+:is(.p03-matrix--ledger,.p03-matrix--handoff,.p03-matrix--responsibility,.p03-matrix--compare) .insight-v2-decision-table tbody{gap:0}
+.insight-v2__prose :is(.p03-matrix--ledger,.p03-matrix--handoff,.p03-matrix--responsibility,.p03-matrix--compare) .insight-v2-decision-table thead th{font-size:.82em;font-weight:700;background:#253747;color:#e3d7c7;border-bottom:1px solid #71808b;padding:12px 10px}
+.insight-v2__prose :is(.p03-matrix--ledger,.p03-matrix--handoff,.p03-matrix--responsibility,.p03-matrix--compare) .insight-v2-decision-table tbody tr:not(.p03-specimen)>th[scope="row"]{grid-column:auto;font-size:1em;padding:12px 10px;border-left:2px solid var(--p03-copper)}
+.insight-v2__prose :is(.p03-matrix--ledger,.p03-matrix--handoff,.p03-matrix--responsibility,.p03-matrix--compare) .insight-v2-decision-table tbody tr:not(.p03-specimen)>td{padding:12px 10px;border-bottom:0;border-left:1px solid var(--p03-rule);background:#172532}
+:is(.p03-matrix--ledger,.p03-matrix--handoff,.p03-matrix--responsibility,.p03-matrix--compare) tbody tr:not(.p03-specimen) .p03-cell-label,:is(.p03-matrix--ledger,.p03-matrix--handoff,.p03-matrix--responsibility,.p03-matrix--compare) tbody tr:not(.p03-specimen) .p03-index{display:none}
+:is(.p03-matrix--ledger,.p03-matrix--handoff,.p03-matrix--responsibility,.p03-matrix--compare) .insight-v2-decision-table tbody tr:not(.p03-specimen){border-top:0}
+:is(.p03-matrix--ledger,.p03-matrix--handoff,.p03-matrix--responsibility,.p03-matrix--compare) .p03-specimen{margin-block:10px}
+}
+@container p03-matrix (width >= 66rem){.p03-matrix--compare tbody tr:not(.p03-specimen)>td:nth-child(even),.p03-matrix--compare tbody tr:not(.p03-specimen)>td:nth-child(odd){padding:12px 10px!important;border-top:0!important;border-bottom:0!important}.p03-matrix--ledger .insight-v2-decision-table tbody tr.p03-risk{grid-template-columns:repeat(3,minmax(0,1fr))}.p03-matrix--ledger .p03-risk>td:nth-child(2){grid-column:1/-1}.p03-matrix--ledger .p03-risk>td:nth-child(8){grid-column:1/-1}.p03-matrix--ledger .p03-risk>td:nth-child(6){grid-column:1/3}.p03-matrix--ledger .p03-risk>td:nth-child(7){grid-column:3}.p03-matrix--control .insight-v2-decision-table tbody tr.p03-control{grid-template-columns:repeat(4,minmax(0,1fr))}}
+
+/* Scope to this article; allow long compounds to reflow during enlarged text tests. */
+main:has(.p03-matrix) .insight-v2-article__heading,
+main:has(.p03-matrix) .insight-v2-article__heading h1,
+main:has(.p03-matrix) .insight-v2-article__dek,
+main:has(.p03-matrix) .insight-v2-signal>div,
+main:has(.p03-matrix) .insight-v2-author,
+main:has(.p03-matrix) .insight-v2__prose h2,
+main:has(.p03-matrix) .insight-v2__prose h3{min-width:0;overflow-wrap:anywhere;word-break:normal}
+main:has(.p03-matrix) .insight-v2__prose h2{color:#f1e9da}
+main:has(.p03-matrix) .insight-v2__prose h3{color:#d9e1e3}
+@media(max-width:980px){main:has(.p03-matrix) .insight-v2__prose .insight-v2-module{max-width:100%;width:100%}}
+@media(forced-colors:active){.p03-normalizer,.p03-matrix tr,.p03-matrix td,.p03-matrix th{border-color:CanvasText!important;box-shadow:none!important}}
+.p03-matrix .insight-v2-decision-table thead tr{box-sizing:border-box;width:100%;border-inline:1px solid transparent}
+/* R4-B9 — approved Article03 artwork only. */
+.insight-v2__prose .p03-hero{margin:0 0 28px;max-width:100%;min-width:0;box-sizing:border-box;border:1px solid #59616a;border-radius:6px;overflow:hidden;background:#111d2a;box-shadow:0 14px 34px #0003}
+.insight-v2__prose .p03-hero img{display:block;width:100%;max-width:100%;height:auto;object-fit:contain;object-position:center}
+.insight-v2__prose .p03-hero figcaption{margin:0!important;padding:13px 17px;background:#172532;color:#b7c5cd;font-size:.82rem;line-height:1.5;overflow-wrap:anywhere}
+@media(max-width:700px){.insight-v2__prose .p03-hero{margin-bottom:22px}.insight-v2__prose .p03-hero figcaption{padding:10px 12px}}
+</style>
+
+<figure class="p03-hero"><img src="/assets/img/insights/article03-hero.webp" width="1672" height="941" alt="Две папки с предложениями на разработку сайта: похожие схемы страниц, разный объём работ и незаполненное поле обязательства в одной из папок." decoding="async" fetchpriority="high"><figcaption>Сравнение объёма работ — за похожими предложениями могут стоять разные обязательства. Уточните неописанные условия до подписания.</figcaption></figure>
+
 <p>Два предложения на разработку сайта могут называться одинаково и описывать разные результаты.</p>
 <p>В одном «сайт на пять страниц» означает дизайн и сборку. В другом — ещё и структуру, тексты, мобильное поведение, формы, перенос старых URL, аналитику, тестирование, запуск и передачу доступов.</p>
 <p>Риск повторных расходов возникает, когда до старта не определены контент, функции, аккаунты, лицензии, приёмка и поддержка. Тогда часть проекта приходится докупать, исправлять или создавать заново.</p>
@@ -76,7 +251,11 @@ toc:
 <p>Материал носит общий информационный характер и не заменяет юридическую проверку конкретного договора.</p>
 </blockquote>
 <hr>
-<section data-module="same-page-count-scenario"><h2 id="section-0">Гипотетический сценарий: одинаковое количество страниц — разные проекты</h2><p>Представим два предложения на сайт из пяти страниц.</p><p><strong>Предложение A</strong> включает дизайн, сборку страниц, контактную форму и публикацию. Тексты предоставляет заказчик. Сайт запускается в аккаунтах подрядчика, а перенос старых URL и аналитика не упоминаются.</p><p><strong>Предложение B</strong> включает интервью для подготовки структуры и текстов, мобильные состояния, формы и уведомления, перенос старых URL, настройку аналитики, тестирование и передачу доступов.</p><p>Предложение B может стоить дороже, но это ещё не доказывает, что оно лучше. Предложение A также может быть правильным, если его ограничения ясно записаны, а заказчик осознанно берёт остальную работу на себя.</p><p>Проблема возникает не из-за узкого объёма. Проблема возникает, когда узкий объём выглядит как полный проект.</p><p>Главное правило:</p><blockquote class="insight-v2-quote">
+<section data-module="same-page-count-scenario"><h2 id="section-0">Гипотетический сценарий: одинаковое количество страниц — разные проекты</h2><p>Представим два предложения на сайт из пяти страниц.</p><figure class="p03-normalizer" id="scope-normalizer" aria-labelledby="p03-normalizer-title"><figcaption class="p03-normalizer__mast"><span><span class="p03-kicker">01 / Редакционный разбор</span><span class="p03-normalizer__title" id="p03-normalizer-title">Нормализация объёма</span></span><span class="p03-normalizer__count">05<small>страниц в каждом</small></span></figcaption><p class="p03-normalizer__intro">Два гипотетических предложения. Один масштаб страниц. Сравниваем только описанные условия.</p><dl class="p03-normalizer__sheet"><div class="p03-normalizer__row"><dt>Дизайн и сборка</dt><dd><span class="p03-normalizer__tag">Предложение A</span>Дизайн и сборка страниц включены.</dd><dd><span class="p03-normalizer__tag">Предложение B</span>Дизайн и сборка отдельно не описаны.</dd></div>
+<div class="p03-normalizer__row"><dt>Контент</dt><dd><span class="p03-normalizer__tag">Предложение A</span>Тексты предоставляет заказчик.</dd><dd><span class="p03-normalizer__tag">Предложение B</span>Включены интервью для подготовки структуры и текстов.</dd></div>
+<div class="p03-normalizer__row"><dt>Формы и мобильное поведение</dt><dd><span class="p03-normalizer__tag">Предложение A</span>Контактная форма включена; мобильные состояния не упомянуты.</dd><dd><span class="p03-normalizer__tag">Предложение B</span>Мобильные состояния, формы и уведомления включены.</dd></div>
+<div class="p03-normalizer__row"><dt>Запуск и контроль</dt><dd><span class="p03-normalizer__tag">Предложение A</span>Публикация включена; сайт запускается в аккаунтах подрядчика. Передача доступов не указана отдельно.</dd><dd><span class="p03-normalizer__tag">Предложение B</span>Тестирование и передача доступов включены; условия аккаунтов и публикации отдельно не описаны.</dd></div>
+<div class="p03-normalizer__row"><dt>Перенос и аналитика</dt><dd><span class="p03-normalizer__tag">Предложение A</span>Перенос старых URL и аналитика не упоминаются.</dd><dd><span class="p03-normalizer__tag">Предложение B</span>Перенос старых URL и настройка аналитики включены.</dd></div></dl><p class="p03-normalizer__note"><span>Не упомянуто — не значит явно исключено. Зафиксируйте исключения и ответственность письменно; сравнивайте цену только после уточнения объёма.</span></p></figure><p>Предложение B может стоить дороже, но это ещё не доказывает, что оно лучше. Предложение A также может быть правильным, если его ограничения ясно записаны, а заказчик осознанно берёт остальную работу на себя.</p><p>Проблема возникает не из-за узкого объёма. Проблема возникает, когда узкий объём выглядит как полный проект.</p><p>Главное правило:</p><blockquote class="insight-v2-quote">
 <p>Сначала нормализуйте объём работ (scope), затем сравнивайте цену.</p>
 </blockquote><hr></section>
 
@@ -101,124 +280,24 @@ toc:
 <li>включён ли документ в подписываемый пакет.</li>
 </ul><p>Имеет ли конкретное обещание юридическую силу, зависит от текста документов и применимого права. При значимом риске это проверяет квалифицированный американский юрист.</p><hr></section>
 
-<section data-module="seven-area-map"><h2 id="section-2">Семь областей предложения, которые нужно проверить</h2><p>Практически любое предложение на сайт можно проверить по семи самостоятельным областям.</p><div class="insight-v2-table-wrap" style="--iv2-table-min:740px" tabindex="0" aria-label="Семь областей предложения, которые нужно проверить"><table class="insight-v2-decision-table insight-v2-table--generic"><caption>Семь областей предложения, которые нужно проверить</caption>
-<thead>
-<tr>
-<th>Область</th>
-<th>Что должно быть понятно</th>
-<th>Риск, если не определено</th>
-</tr>
-</thead>
-<tbody><tr>
-<td>Бизнес-задача</td>
-<td>Для кого создаётся сайт и какое решение должен поддерживать</td>
-<td>Красивый, но нерелевантный результат</td>
-</tr>
-<tr>
-<td>Объём</td>
-<td>Страницы, функции, версии, этапы и исключения</td>
-<td>Доплаты и конфликт ожиданий</td>
-</tr>
-<tr>
-<td>Контент и ответственность</td>
-<td>Кто пишет, предоставляет, проверяет и утверждает</td>
-<td>Проект останавливается или публикует ошибки</td>
-</tr>
-<tr>
-<td>Технология и зависимости</td>
-<td>Платформа, хостинг, интеграции, регулярные расходы</td>
-<td>Неожиданная зависимость и ограничения</td>
-</tr>
-<tr>
-<td>Права и практический контроль</td>
-<td>Аккаунты, лицензии, оплата, административный доступ, перенос</td>
-<td>Бизнес не может нормально управлять активом</td>
-</tr>
-<tr>
-<td>Приёмка</td>
-<td>Как проверяется и подтверждается результат</td>
-<td>Слово «готово» означает разное</td>
-</tr>
-<tr>
-<td>Поддержка</td>
-<td>Что происходит после публикации</td>
-<td>Исправления и изменения смешиваются в новый проект</td>
-</tr>
-</tbody></table></div><p>Семь областей — это карта содержания предложения. Следующий инструмент показывает, как проверить каждый существенный пункт внутри этих областей.</p><hr></section>
+<section data-module="seven-area-map"><h2 id="section-2">Семь областей предложения, которые нужно проверить</h2><p>Практически любое предложение на сайт можно проверить по семи самостоятельным областям.</p><div class="insight-v2-table-wrap p03-matrix p03-matrix--three" data-p03-matrix="1"><table class="insight-v2-decision-table insight-v2-table--generic" role="table" aria-labelledby="p03-t1-caption"><caption id="p03-t1-caption">Семь областей предложения, которые нужно проверить</caption>
+<thead role="rowgroup"><tr role="row"><th scope="col" role="columnheader" id="p03-t1-c0">Область</th><th scope="col" role="columnheader" id="p03-t1-c1">Что должно быть понятно</th><th scope="col" role="columnheader" id="p03-t1-c2">Риск, если не определено</th></tr></thead>
+<tbody role="rowgroup"><tr role="row"><th scope="row" role="rowheader" id="p03-t1-r1" headers="p03-t1-c0"><span class="p03-index" aria-hidden="true">01</span><span class="p03-cell-value">Бизнес-задача</span></th><td role="cell" headers="p03-t1-r1 p03-t1-c1"><span class="p03-cell-label" aria-hidden="true">Что должно быть понятно</span><span class="p03-cell-value">Для кого создаётся сайт и какое решение должен поддерживать</span></td><td role="cell" headers="p03-t1-r1 p03-t1-c2"><span class="p03-cell-label" aria-hidden="true">Риск, если не определено</span><span class="p03-cell-value">Красивый, но нерелевантный результат</span></td></tr>
+<tr role="row"><th scope="row" role="rowheader" id="p03-t1-r2" headers="p03-t1-c0"><span class="p03-index" aria-hidden="true">02</span><span class="p03-cell-value">Объём</span></th><td role="cell" headers="p03-t1-r2 p03-t1-c1"><span class="p03-cell-label" aria-hidden="true">Что должно быть понятно</span><span class="p03-cell-value">Страницы, функции, версии, этапы и исключения</span></td><td role="cell" headers="p03-t1-r2 p03-t1-c2"><span class="p03-cell-label" aria-hidden="true">Риск, если не определено</span><span class="p03-cell-value">Доплаты и конфликт ожиданий</span></td></tr>
+<tr role="row"><th scope="row" role="rowheader" id="p03-t1-r3" headers="p03-t1-c0"><span class="p03-index" aria-hidden="true">03</span><span class="p03-cell-value">Контент и ответственность</span></th><td role="cell" headers="p03-t1-r3 p03-t1-c1"><span class="p03-cell-label" aria-hidden="true">Что должно быть понятно</span><span class="p03-cell-value">Кто пишет, предоставляет, проверяет и утверждает</span></td><td role="cell" headers="p03-t1-r3 p03-t1-c2"><span class="p03-cell-label" aria-hidden="true">Риск, если не определено</span><span class="p03-cell-value">Проект останавливается или публикует ошибки</span></td></tr>
+<tr role="row"><th scope="row" role="rowheader" id="p03-t1-r4" headers="p03-t1-c0"><span class="p03-index" aria-hidden="true">04</span><span class="p03-cell-value">Технология и зависимости</span></th><td role="cell" headers="p03-t1-r4 p03-t1-c1"><span class="p03-cell-label" aria-hidden="true">Что должно быть понятно</span><span class="p03-cell-value">Платформа, хостинг, интеграции, регулярные расходы</span></td><td role="cell" headers="p03-t1-r4 p03-t1-c2"><span class="p03-cell-label" aria-hidden="true">Риск, если не определено</span><span class="p03-cell-value">Неожиданная зависимость и ограничения</span></td></tr>
+<tr role="row"><th scope="row" role="rowheader" id="p03-t1-r5" headers="p03-t1-c0"><span class="p03-index" aria-hidden="true">05</span><span class="p03-cell-value">Права и практический контроль</span></th><td role="cell" headers="p03-t1-r5 p03-t1-c1"><span class="p03-cell-label" aria-hidden="true">Что должно быть понятно</span><span class="p03-cell-value">Аккаунты, лицензии, оплата, административный доступ, перенос</span></td><td role="cell" headers="p03-t1-r5 p03-t1-c2"><span class="p03-cell-label" aria-hidden="true">Риск, если не определено</span><span class="p03-cell-value">Бизнес не может нормально управлять активом</span></td></tr>
+<tr role="row"><th scope="row" role="rowheader" id="p03-t1-r6" headers="p03-t1-c0"><span class="p03-index" aria-hidden="true">06</span><span class="p03-cell-value">Приёмка</span></th><td role="cell" headers="p03-t1-r6 p03-t1-c1"><span class="p03-cell-label" aria-hidden="true">Что должно быть понятно</span><span class="p03-cell-value">Как проверяется и подтверждается результат</span></td><td role="cell" headers="p03-t1-r6 p03-t1-c2"><span class="p03-cell-label" aria-hidden="true">Риск, если не определено</span><span class="p03-cell-value">Слово «готово» означает разное</span></td></tr>
+<tr role="row"><th scope="row" role="rowheader" id="p03-t1-r7" headers="p03-t1-c0"><span class="p03-index" aria-hidden="true">07</span><span class="p03-cell-value">Поддержка</span></th><td role="cell" headers="p03-t1-r7 p03-t1-c1"><span class="p03-cell-label" aria-hidden="true">Что должно быть понятно</span><span class="p03-cell-value">Что происходит после публикации</span></td><td role="cell" headers="p03-t1-r7 p03-t1-c2"><span class="p03-cell-label" aria-hidden="true">Риск, если не определено</span><span class="p03-cell-value">Исправления и изменения смешиваются в новый проект</span></td></tr></tbody></table></div><p>Семь областей — это карта содержания предложения. Следующий инструмент показывает, как проверить каждый существенный пункт внутри этих областей.</p><hr></section>
 
-<section class="insight-v2-module" data-module="proposal-risk-ledger ledger-definitions"><h2 id="section-3">Реестр рисков предложения</h2><p>Для каждого важного результата заполните отдельные поля. Не пытайтесь заменить их одним общим статусом.</p><div class="insight-v2-table-wrap" style="--iv2-table-min:1080px" tabindex="0" aria-label="Реестр рисков предложения"><table class="insight-v2-decision-table insight-v2-table--generic"><caption>Реестр рисков предложения</caption>
-<thead>
-<tr>
-<th>Пункт или результат</th>
-<th>Объём (scope)</th>
-<th>Ответственный</th>
-<th>Материалы и решения заказчика</th>
-<th>Внешняя зависимость</th>
-<th>Доказательство приёмки</th>
-<th>Источник в документах</th>
-<th>Открытый вопрос</th>
-</tr>
-</thead>
-<tbody><tr>
-<td>Тексты страниц услуг</td>
-<td>Названные страницы, блоки и лимит правок</td>
-<td>Владелец текстов указан в SOW</td>
-<td>Факты об услугах, предложения и утверждения</td>
-<td>Юридическая или профильная проверка при необходимости</td>
-<td>Утверждённый текст привязан к страницам</td>
-<td>Proposal / SOW: контент</td>
-<td>Кто утверждает финальные заявления?</td>
-</tr>
-<tr>
-<td>Контактная форма</td>
-<td>Поля, маршрутизация, подтверждение и защита от спама</td>
-<td>Ответственный за реализацию</td>
-<td>Получатели, CRM-правила и текст согласия</td>
-<td>Почтовый или CRM-провайдер</td>
-<td>Тестовая заявка и доставленное уведомление</td>
-<td>Proposal / SOW: формы</td>
-<td>Что происходит при сбое доставки?</td>
-</tr>
-<tr>
-<td>Мобильное поведение</td>
-<td>Основные шаблоны и согласованные responsive-состояния</td>
-<td>Frontend-ответственный</td>
-<td>Приоритетные устройства и ограничения контента</td>
-<td>Поведение браузеров и устройств</td>
-<td>Скриншоты или чек-лист viewport QA</td>
-<td>Раздел приёмки / QA</td>
-<td>Какие дефекты блокируют запуск?</td>
-</tr>
-<tr>
-<td>Перенос старых URL</td>
-<td>Карта старых URL и правила редиректов</td>
-<td>Ответственный за миграцию</td>
-<td>Список старых URL</td>
-<td>Хостинг, DNS или CDN при необходимости</td>
-<td>Тесты 301 и отсутствие битых приоритетных URL</td>
-<td>План миграции / запуска</td>
-<td>Кто отвечает за отсутствующие старые URL?</td>
-</tr>
-<tr>
-<td>Аналитика</td>
-<td>Названные системы, теги и конверсии</td>
-<td>Ответственный за аналитику</td>
-<td>Доступы и определения конверсий</td>
-<td>Платформа аналитики или тегов</td>
-<td>Проверка через debug или realtime</td>
-<td>Раздел аналитики</td>
-<td>Какие события обязательны к запуску?</td>
-</tr>
-<tr>
-<td>Запуск и передача</td>
-<td>Публикация, DNS, резервная копия и передача доступов</td>
-<td>Ответственный за запуск</td>
-<td>Финальное утверждение и доступы</td>
-<td>Регистратор, хостинг и CMS</td>
-<td>Production-чек-лист и подтверждённые admin-доступы</td>
-<td>Раздел запуска / передачи</td>
-<td>Какая поддержка начинается после запуска?</td>
-</tr></tbody></table></div><h3>Объём (scope)</h3><ul>
+<section class="insight-v2-module" data-module="proposal-risk-ledger ledger-definitions"><h2 id="section-3">Реестр рисков предложения</h2><p>Для каждого важного результата заполните отдельные поля. Не пытайтесь заменить их одним общим статусом.</p><div class="insight-v2-table-wrap p03-matrix p03-matrix--ledger" data-p03-matrix="2"><p class="p03-matrix__note" id="risk-trace">Трассировка риска: пример контактной формы. Статус объёма и оценка риска — разные поля. Здесь показаны требования к доказательству, а не результат выполненного теста.</p><table class="insight-v2-decision-table insight-v2-table--generic" role="table" aria-labelledby="p03-t2-caption"><caption id="p03-t2-caption">Реестр рисков предложения</caption>
+<thead role="rowgroup"><tr role="row"><th scope="col" role="columnheader" id="p03-t2-c0">Пункт или результат</th><th scope="col" role="columnheader" id="p03-t2-c1">Объём (scope)</th><th scope="col" role="columnheader" id="p03-t2-c2">Ответственный</th><th scope="col" role="columnheader" id="p03-t2-c3">Материалы и решения заказчика</th><th scope="col" role="columnheader" id="p03-t2-c4">Внешняя зависимость</th><th scope="col" role="columnheader" id="p03-t2-c5">Доказательство приёмки</th><th scope="col" role="columnheader" id="p03-t2-c6">Источник в документах</th><th scope="col" role="columnheader" id="p03-t2-c7">Открытый вопрос</th></tr></thead>
+<tbody role="rowgroup"><tr role="row"><th scope="row" role="rowheader" id="p03-t2-r1" headers="p03-t2-c0"><span class="p03-index" aria-hidden="true">01</span><span class="p03-cell-value">Тексты страниц услуг</span></th><td role="cell" headers="p03-t2-r1 p03-t2-c1"><span class="p03-cell-label" aria-hidden="true">Объём (scope)</span><span class="p03-cell-value">Названные страницы, блоки и лимит правок</span></td><td role="cell" headers="p03-t2-r1 p03-t2-c2"><span class="p03-cell-label" aria-hidden="true">Ответственный</span><span class="p03-cell-value">Владелец текстов указан в SOW</span></td><td role="cell" headers="p03-t2-r1 p03-t2-c3"><span class="p03-cell-label" aria-hidden="true">Материалы и решения заказчика</span><span class="p03-cell-value">Факты об услугах, предложения и утверждения</span></td><td role="cell" headers="p03-t2-r1 p03-t2-c4"><span class="p03-cell-label" aria-hidden="true">Внешняя зависимость</span><span class="p03-cell-value">Юридическая или профильная проверка при необходимости</span></td><td role="cell" headers="p03-t2-r1 p03-t2-c5"><span class="p03-cell-label" aria-hidden="true">Доказательство приёмки</span><span class="p03-cell-value">Утверждённый текст привязан к страницам</span></td><td role="cell" headers="p03-t2-r1 p03-t2-c6"><span class="p03-cell-label" aria-hidden="true">Источник в документах</span><span class="p03-cell-value">Proposal / SOW: контент</span></td><td role="cell" headers="p03-t2-r1 p03-t2-c7"><span class="p03-cell-label" aria-hidden="true">Открытый вопрос</span><span class="p03-cell-value">Кто утверждает финальные заявления?</span></td></tr>
+<tr role="row" class="p03-specimen p03-risk" data-p03-specimen="risk"><th scope="row" role="rowheader" id="p03-t2-r2" headers="p03-t2-c0"><span class="p03-specimen__name" aria-hidden="true">02 / Трассировка риска</span><span class="p03-index" aria-hidden="true">02</span><span class="p03-cell-value">Контактная форма</span></th><td role="cell" headers="p03-t2-r2 p03-t2-c1"><span class="p03-cell-label" aria-hidden="true">Объём (scope)</span><span class="p03-cell-value">Поля, маршрутизация, подтверждение и защита от спама</span></td><td role="cell" headers="p03-t2-r2 p03-t2-c2"><span class="p03-cell-label" aria-hidden="true">Ответственный</span><span class="p03-cell-value">Ответственный за реализацию</span></td><td role="cell" headers="p03-t2-r2 p03-t2-c3"><span class="p03-cell-label" aria-hidden="true">Материалы и решения заказчика</span><span class="p03-cell-value">Получатели, CRM-правила и текст согласия</span></td><td role="cell" headers="p03-t2-r2 p03-t2-c4"><span class="p03-cell-label" aria-hidden="true">Внешняя зависимость</span><span class="p03-cell-value">Почтовый или CRM-провайдер</span></td><td role="cell" headers="p03-t2-r2 p03-t2-c5"><span class="p03-cell-label" aria-hidden="true">Доказательство приёмки</span><span class="p03-cell-value">Тестовая заявка и доставленное уведомление</span></td><td role="cell" headers="p03-t2-r2 p03-t2-c6"><span class="p03-cell-label" aria-hidden="true">Источник в документах</span><span class="p03-cell-value">Proposal / SOW: формы</span></td><td role="cell" headers="p03-t2-r2 p03-t2-c7"><span class="p03-cell-label" aria-hidden="true">Открытый вопрос</span><span class="p03-cell-value">Что происходит при сбое доставки?</span></td></tr>
+<tr role="row"><th scope="row" role="rowheader" id="p03-t2-r3" headers="p03-t2-c0"><span class="p03-index" aria-hidden="true">03</span><span class="p03-cell-value">Мобильное поведение</span></th><td role="cell" headers="p03-t2-r3 p03-t2-c1"><span class="p03-cell-label" aria-hidden="true">Объём (scope)</span><span class="p03-cell-value">Основные шаблоны и согласованные responsive-состояния</span></td><td role="cell" headers="p03-t2-r3 p03-t2-c2"><span class="p03-cell-label" aria-hidden="true">Ответственный</span><span class="p03-cell-value">Frontend-ответственный</span></td><td role="cell" headers="p03-t2-r3 p03-t2-c3"><span class="p03-cell-label" aria-hidden="true">Материалы и решения заказчика</span><span class="p03-cell-value">Приоритетные устройства и ограничения контента</span></td><td role="cell" headers="p03-t2-r3 p03-t2-c4"><span class="p03-cell-label" aria-hidden="true">Внешняя зависимость</span><span class="p03-cell-value">Поведение браузеров и устройств</span></td><td role="cell" headers="p03-t2-r3 p03-t2-c5"><span class="p03-cell-label" aria-hidden="true">Доказательство приёмки</span><span class="p03-cell-value">Скриншоты или чек-лист viewport QA</span></td><td role="cell" headers="p03-t2-r3 p03-t2-c6"><span class="p03-cell-label" aria-hidden="true">Источник в документах</span><span class="p03-cell-value">Раздел приёмки / QA</span></td><td role="cell" headers="p03-t2-r3 p03-t2-c7"><span class="p03-cell-label" aria-hidden="true">Открытый вопрос</span><span class="p03-cell-value">Какие дефекты блокируют запуск?</span></td></tr>
+<tr role="row"><th scope="row" role="rowheader" id="p03-t2-r4" headers="p03-t2-c0"><span class="p03-index" aria-hidden="true">04</span><span class="p03-cell-value">Перенос старых URL</span></th><td role="cell" headers="p03-t2-r4 p03-t2-c1"><span class="p03-cell-label" aria-hidden="true">Объём (scope)</span><span class="p03-cell-value">Карта старых URL и правила редиректов</span></td><td role="cell" headers="p03-t2-r4 p03-t2-c2"><span class="p03-cell-label" aria-hidden="true">Ответственный</span><span class="p03-cell-value">Ответственный за миграцию</span></td><td role="cell" headers="p03-t2-r4 p03-t2-c3"><span class="p03-cell-label" aria-hidden="true">Материалы и решения заказчика</span><span class="p03-cell-value">Список старых URL</span></td><td role="cell" headers="p03-t2-r4 p03-t2-c4"><span class="p03-cell-label" aria-hidden="true">Внешняя зависимость</span><span class="p03-cell-value">Хостинг, DNS или CDN при необходимости</span></td><td role="cell" headers="p03-t2-r4 p03-t2-c5"><span class="p03-cell-label" aria-hidden="true">Доказательство приёмки</span><span class="p03-cell-value">Тесты 301 и отсутствие битых приоритетных URL</span></td><td role="cell" headers="p03-t2-r4 p03-t2-c6"><span class="p03-cell-label" aria-hidden="true">Источник в документах</span><span class="p03-cell-value">План миграции / запуска</span></td><td role="cell" headers="p03-t2-r4 p03-t2-c7"><span class="p03-cell-label" aria-hidden="true">Открытый вопрос</span><span class="p03-cell-value">Кто отвечает за отсутствующие старые URL?</span></td></tr>
+<tr role="row"><th scope="row" role="rowheader" id="p03-t2-r5" headers="p03-t2-c0"><span class="p03-index" aria-hidden="true">05</span><span class="p03-cell-value">Аналитика</span></th><td role="cell" headers="p03-t2-r5 p03-t2-c1"><span class="p03-cell-label" aria-hidden="true">Объём (scope)</span><span class="p03-cell-value">Названные системы, теги и конверсии</span></td><td role="cell" headers="p03-t2-r5 p03-t2-c2"><span class="p03-cell-label" aria-hidden="true">Ответственный</span><span class="p03-cell-value">Ответственный за аналитику</span></td><td role="cell" headers="p03-t2-r5 p03-t2-c3"><span class="p03-cell-label" aria-hidden="true">Материалы и решения заказчика</span><span class="p03-cell-value">Доступы и определения конверсий</span></td><td role="cell" headers="p03-t2-r5 p03-t2-c4"><span class="p03-cell-label" aria-hidden="true">Внешняя зависимость</span><span class="p03-cell-value">Платформа аналитики или тегов</span></td><td role="cell" headers="p03-t2-r5 p03-t2-c5"><span class="p03-cell-label" aria-hidden="true">Доказательство приёмки</span><span class="p03-cell-value">Проверка через debug или realtime</span></td><td role="cell" headers="p03-t2-r5 p03-t2-c6"><span class="p03-cell-label" aria-hidden="true">Источник в документах</span><span class="p03-cell-value">Раздел аналитики</span></td><td role="cell" headers="p03-t2-r5 p03-t2-c7"><span class="p03-cell-label" aria-hidden="true">Открытый вопрос</span><span class="p03-cell-value">Какие события обязательны к запуску?</span></td></tr>
+<tr role="row"><th scope="row" role="rowheader" id="p03-t2-r6" headers="p03-t2-c0"><span class="p03-index" aria-hidden="true">06</span><span class="p03-cell-value">Запуск и передача</span></th><td role="cell" headers="p03-t2-r6 p03-t2-c1"><span class="p03-cell-label" aria-hidden="true">Объём (scope)</span><span class="p03-cell-value">Публикация, DNS, резервная копия и передача доступов</span></td><td role="cell" headers="p03-t2-r6 p03-t2-c2"><span class="p03-cell-label" aria-hidden="true">Ответственный</span><span class="p03-cell-value">Ответственный за запуск</span></td><td role="cell" headers="p03-t2-r6 p03-t2-c3"><span class="p03-cell-label" aria-hidden="true">Материалы и решения заказчика</span><span class="p03-cell-value">Финальное утверждение и доступы</span></td><td role="cell" headers="p03-t2-r6 p03-t2-c4"><span class="p03-cell-label" aria-hidden="true">Внешняя зависимость</span><span class="p03-cell-value">Регистратор, хостинг и CMS</span></td><td role="cell" headers="p03-t2-r6 p03-t2-c5"><span class="p03-cell-label" aria-hidden="true">Доказательство приёмки</span><span class="p03-cell-value">Production-чек-лист и подтверждённые admin-доступы</span></td><td role="cell" headers="p03-t2-r6 p03-t2-c6"><span class="p03-cell-label" aria-hidden="true">Источник в документах</span><span class="p03-cell-value">Раздел запуска / передачи</span></td><td role="cell" headers="p03-t2-r6 p03-t2-c7"><span class="p03-cell-label" aria-hidden="true">Открытый вопрос</span><span class="p03-cell-value">Какая поддержка начинается после запуска?</span></td></tr></tbody></table></div><h3>Объём (scope)</h3><ul>
 <li><strong>ВКЛЮЧЕНО</strong></li>
 <li><strong>ИСКЛЮЧЕНО</strong></li>
 <li><strong>НЕ РЕШЕНО</strong></li>
@@ -292,72 +371,14 @@ toc:
 <li>документация;</li>
 <li>резервная копия или откат;</li>
 <li>переход к поддержке.</li>
-</ul><p>Отдельно уточните, входят ли уведомления о конфиденциальности и другие страницы или формулировки, которые могут быть нужны с учётом данных, услуг, аудитории, юрисдикции и требований конкретного бизнеса.</p><p>Не каждый проект должен включать всё перечисленное. Главное — видимая граница.</p><div class="insight-v2-table-wrap" style="--iv2-table-min:1080px" tabindex="0" aria-label="Запуск и передача"><table class="insight-v2-decision-table insight-v2-table--generic"><caption>Запуск и передача</caption>
-<thead>
-<tr>
-<th>Компонент</th>
-<th>Объём (scope)</th>
-<th>Ответственный</th>
-<th>Материалы и решения заказчика</th>
-<th>Внешняя зависимость</th>
-<th>Доказательство приёмки</th>
-<th>Источник</th>
-</tr>
-</thead>
-<tbody><tr>
-<td>Тексты услуг</td>
-<td>Включённые страницы, глубина контента и лимит правок</td>
-<td>Владелец текстов</td>
-<td>Факты об услугах и утверждение</td>
-<td>Юридическая или профильная проверка при необходимости</td>
-<td>Утверждённый финальный текст на названных страницах</td>
-<td>Контент / SOW</td>
-</tr>
-<tr>
-<td>Вторая языковая версия</td>
-<td>Названные страницы, глубина локализации и QA</td>
-<td>Ответственный за перевод/локализацию</td>
-<td>Глоссарий, термины и утверждения</td>
-<td>Переводчик или ресурс локализации</td>
-<td>Утверждённая языковая версия на названных URL</td>
-<td>Языковой scope / SOW</td>
-</tr>
-<tr>
-<td>Формы</td>
-<td>Поля, валидация, маршрутизация, подтверждение и антиспам</td>
-<td>Ответственный за реализацию</td>
-<td>Получатели, CRM-правила и обязательные уведомления</td>
-<td>Почтовый или CRM-провайдер</td>
-<td>Успешные тестовые заявки и уведомления</td>
-<td>Формы / интеграции</td>
-</tr>
-<tr>
-<td>Перенос старых URL</td>
-<td>Карта старых URL на новые</td>
-<td>Ответственный за миграцию</td>
-<td>Список старых URL и приоритетные страницы</td>
-<td>Хостинг или CDN</td>
-<td>Проверенная карта редиректов с нужными статусами</td>
-<td>План миграции / запуска</td>
-</tr>
-<tr>
-<td>Аналитика</td>
-<td>Названные инструменты, теги, события и конверсии</td>
-<td>Ответственный за аналитику</td>
-<td>Доступы и определения конверсий</td>
-<td>Провайдер аналитики/тегов</td>
-<td>Согласованные события видны в test/realtime</td>
-<td>Раздел аналитики</td>
-</tr>
-<tr>
-<td>Запуск</td>
-<td>Production-публикация, DNS, rollback и передача</td>
-<td>Ответственный за запуск</td>
-<td>Утверждение и доступы</td>
-<td>Регистратор, хостинг и CMS</td>
-<td>Production-чек-лист завершён, доступы подтверждены</td>
-<td>Раздел запуска / передачи</td>
-</tr></tbody></table></div><p>Если подрядчик не использует такую таблицу, из документов всё равно должны быть понятны те же ответы.</p><hr></section>
+</ul><p>Отдельно уточните, входят ли уведомления о конфиденциальности и другие страницы или формулировки, которые могут быть нужны с учётом данных, услуг, аудитории, юрисдикции и требований конкретного бизнеса.</p><p>Не каждый проект должен включать всё перечисленное. Главное — видимая граница.</p><div class="insight-v2-table-wrap p03-matrix p03-matrix--handoff" data-p03-matrix="3"><table class="insight-v2-decision-table insight-v2-table--generic" role="table" aria-labelledby="p03-t3-caption"><caption id="p03-t3-caption">Запуск и передача</caption>
+<thead role="rowgroup"><tr role="row"><th scope="col" role="columnheader" id="p03-t3-c0">Компонент</th><th scope="col" role="columnheader" id="p03-t3-c1">Объём (scope)</th><th scope="col" role="columnheader" id="p03-t3-c2">Ответственный</th><th scope="col" role="columnheader" id="p03-t3-c3">Материалы и решения заказчика</th><th scope="col" role="columnheader" id="p03-t3-c4">Внешняя зависимость</th><th scope="col" role="columnheader" id="p03-t3-c5">Доказательство приёмки</th><th scope="col" role="columnheader" id="p03-t3-c6">Источник</th></tr></thead>
+<tbody role="rowgroup"><tr role="row"><th scope="row" role="rowheader" id="p03-t3-r1" headers="p03-t3-c0"><span class="p03-index" aria-hidden="true">01</span><span class="p03-cell-value">Тексты услуг</span></th><td role="cell" headers="p03-t3-r1 p03-t3-c1"><span class="p03-cell-label" aria-hidden="true">Объём (scope)</span><span class="p03-cell-value">Включённые страницы, глубина контента и лимит правок</span></td><td role="cell" headers="p03-t3-r1 p03-t3-c2"><span class="p03-cell-label" aria-hidden="true">Ответственный</span><span class="p03-cell-value">Владелец текстов</span></td><td role="cell" headers="p03-t3-r1 p03-t3-c3"><span class="p03-cell-label" aria-hidden="true">Материалы и решения заказчика</span><span class="p03-cell-value">Факты об услугах и утверждение</span></td><td role="cell" headers="p03-t3-r1 p03-t3-c4"><span class="p03-cell-label" aria-hidden="true">Внешняя зависимость</span><span class="p03-cell-value">Юридическая или профильная проверка при необходимости</span></td><td role="cell" headers="p03-t3-r1 p03-t3-c5"><span class="p03-cell-label" aria-hidden="true">Доказательство приёмки</span><span class="p03-cell-value">Утверждённый финальный текст на названных страницах</span></td><td role="cell" headers="p03-t3-r1 p03-t3-c6"><span class="p03-cell-label" aria-hidden="true">Источник</span><span class="p03-cell-value">Контент / SOW</span></td></tr>
+<tr role="row"><th scope="row" role="rowheader" id="p03-t3-r2" headers="p03-t3-c0"><span class="p03-index" aria-hidden="true">02</span><span class="p03-cell-value">Вторая языковая версия</span></th><td role="cell" headers="p03-t3-r2 p03-t3-c1"><span class="p03-cell-label" aria-hidden="true">Объём (scope)</span><span class="p03-cell-value">Названные страницы, глубина локализации и QA</span></td><td role="cell" headers="p03-t3-r2 p03-t3-c2"><span class="p03-cell-label" aria-hidden="true">Ответственный</span><span class="p03-cell-value">Ответственный за перевод/локализацию</span></td><td role="cell" headers="p03-t3-r2 p03-t3-c3"><span class="p03-cell-label" aria-hidden="true">Материалы и решения заказчика</span><span class="p03-cell-value">Глоссарий, термины и утверждения</span></td><td role="cell" headers="p03-t3-r2 p03-t3-c4"><span class="p03-cell-label" aria-hidden="true">Внешняя зависимость</span><span class="p03-cell-value">Переводчик или ресурс локализации</span></td><td role="cell" headers="p03-t3-r2 p03-t3-c5"><span class="p03-cell-label" aria-hidden="true">Доказательство приёмки</span><span class="p03-cell-value">Утверждённая языковая версия на названных URL</span></td><td role="cell" headers="p03-t3-r2 p03-t3-c6"><span class="p03-cell-label" aria-hidden="true">Источник</span><span class="p03-cell-value">Языковой scope / SOW</span></td></tr>
+<tr role="row"><th scope="row" role="rowheader" id="p03-t3-r3" headers="p03-t3-c0"><span class="p03-index" aria-hidden="true">03</span><span class="p03-cell-value">Формы</span></th><td role="cell" headers="p03-t3-r3 p03-t3-c1"><span class="p03-cell-label" aria-hidden="true">Объём (scope)</span><span class="p03-cell-value">Поля, валидация, маршрутизация, подтверждение и антиспам</span></td><td role="cell" headers="p03-t3-r3 p03-t3-c2"><span class="p03-cell-label" aria-hidden="true">Ответственный</span><span class="p03-cell-value">Ответственный за реализацию</span></td><td role="cell" headers="p03-t3-r3 p03-t3-c3"><span class="p03-cell-label" aria-hidden="true">Материалы и решения заказчика</span><span class="p03-cell-value">Получатели, CRM-правила и обязательные уведомления</span></td><td role="cell" headers="p03-t3-r3 p03-t3-c4"><span class="p03-cell-label" aria-hidden="true">Внешняя зависимость</span><span class="p03-cell-value">Почтовый или CRM-провайдер</span></td><td role="cell" headers="p03-t3-r3 p03-t3-c5"><span class="p03-cell-label" aria-hidden="true">Доказательство приёмки</span><span class="p03-cell-value">Успешные тестовые заявки и уведомления</span></td><td role="cell" headers="p03-t3-r3 p03-t3-c6"><span class="p03-cell-label" aria-hidden="true">Источник</span><span class="p03-cell-value">Формы / интеграции</span></td></tr>
+<tr role="row"><th scope="row" role="rowheader" id="p03-t3-r4" headers="p03-t3-c0"><span class="p03-index" aria-hidden="true">04</span><span class="p03-cell-value">Перенос старых URL</span></th><td role="cell" headers="p03-t3-r4 p03-t3-c1"><span class="p03-cell-label" aria-hidden="true">Объём (scope)</span><span class="p03-cell-value">Карта старых URL на новые</span></td><td role="cell" headers="p03-t3-r4 p03-t3-c2"><span class="p03-cell-label" aria-hidden="true">Ответственный</span><span class="p03-cell-value">Ответственный за миграцию</span></td><td role="cell" headers="p03-t3-r4 p03-t3-c3"><span class="p03-cell-label" aria-hidden="true">Материалы и решения заказчика</span><span class="p03-cell-value">Список старых URL и приоритетные страницы</span></td><td role="cell" headers="p03-t3-r4 p03-t3-c4"><span class="p03-cell-label" aria-hidden="true">Внешняя зависимость</span><span class="p03-cell-value">Хостинг или CDN</span></td><td role="cell" headers="p03-t3-r4 p03-t3-c5"><span class="p03-cell-label" aria-hidden="true">Доказательство приёмки</span><span class="p03-cell-value">Проверенная карта редиректов с нужными статусами</span></td><td role="cell" headers="p03-t3-r4 p03-t3-c6"><span class="p03-cell-label" aria-hidden="true">Источник</span><span class="p03-cell-value">План миграции / запуска</span></td></tr>
+<tr role="row"><th scope="row" role="rowheader" id="p03-t3-r5" headers="p03-t3-c0"><span class="p03-index" aria-hidden="true">05</span><span class="p03-cell-value">Аналитика</span></th><td role="cell" headers="p03-t3-r5 p03-t3-c1"><span class="p03-cell-label" aria-hidden="true">Объём (scope)</span><span class="p03-cell-value">Названные инструменты, теги, события и конверсии</span></td><td role="cell" headers="p03-t3-r5 p03-t3-c2"><span class="p03-cell-label" aria-hidden="true">Ответственный</span><span class="p03-cell-value">Ответственный за аналитику</span></td><td role="cell" headers="p03-t3-r5 p03-t3-c3"><span class="p03-cell-label" aria-hidden="true">Материалы и решения заказчика</span><span class="p03-cell-value">Доступы и определения конверсий</span></td><td role="cell" headers="p03-t3-r5 p03-t3-c4"><span class="p03-cell-label" aria-hidden="true">Внешняя зависимость</span><span class="p03-cell-value">Провайдер аналитики/тегов</span></td><td role="cell" headers="p03-t3-r5 p03-t3-c5"><span class="p03-cell-label" aria-hidden="true">Доказательство приёмки</span><span class="p03-cell-value">Согласованные события видны в test/realtime</span></td><td role="cell" headers="p03-t3-r5 p03-t3-c6"><span class="p03-cell-label" aria-hidden="true">Источник</span><span class="p03-cell-value">Раздел аналитики</span></td></tr>
+<tr role="row"><th scope="row" role="rowheader" id="p03-t3-r6" headers="p03-t3-c0"><span class="p03-index" aria-hidden="true">06</span><span class="p03-cell-value">Запуск</span></th><td role="cell" headers="p03-t3-r6 p03-t3-c1"><span class="p03-cell-label" aria-hidden="true">Объём (scope)</span><span class="p03-cell-value">Production-публикация, DNS, rollback и передача</span></td><td role="cell" headers="p03-t3-r6 p03-t3-c2"><span class="p03-cell-label" aria-hidden="true">Ответственный</span><span class="p03-cell-value">Ответственный за запуск</span></td><td role="cell" headers="p03-t3-r6 p03-t3-c3"><span class="p03-cell-label" aria-hidden="true">Материалы и решения заказчика</span><span class="p03-cell-value">Утверждение и доступы</span></td><td role="cell" headers="p03-t3-r6 p03-t3-c4"><span class="p03-cell-label" aria-hidden="true">Внешняя зависимость</span><span class="p03-cell-value">Регистратор, хостинг и CMS</span></td><td role="cell" headers="p03-t3-r6 p03-t3-c5"><span class="p03-cell-label" aria-hidden="true">Доказательство приёмки</span><span class="p03-cell-value">Production-чек-лист завершён, доступы подтверждены</span></td><td role="cell" headers="p03-t3-r6 p03-t3-c6"><span class="p03-cell-label" aria-hidden="true">Источник</span><span class="p03-cell-value">Раздел запуска / передачи</span></td></tr></tbody></table></div><p>Если подрядчик не использует такую таблицу, из документов всё равно должны быть понятны те же ответы.</p><hr></section>
 
 <section class="insight-v2-module" data-module="responsibility-matrix"><h2 id="section-6">3. Кто предоставляет контент и принимает решения</h2><p>Многие задержки начинаются не в разработке, а в отсутствии ответственного за материал, доступ, утверждение или решение.</p><p>Заранее определите, кто предоставляет и утверждает:</p><ul>
 <li>позиционирование;</li>
@@ -371,90 +392,16 @@ toc:
 <li>сведения о лицензиях;</li>
 <li>доступы;</li>
 <li>финальную версию.</li>
-</ul><p>Матрица должна разделять объём, ответственность, материалы и решения заказчика, внешнюю зависимость и приёмку.</p><div class="insight-v2-table-wrap" style="--iv2-table-min:1080px" tabindex="0" aria-label="3. Кто предоставляет контент и принимает решения"><table class="insight-v2-decision-table insight-v2-table--generic"><caption>3. Кто предоставляет контент и принимает решения</caption>
-<thead>
-<tr>
-<th>Компонент</th>
-<th>Объём (scope)</th>
-<th>Ответственный</th>
-<th>Что предоставляет заказчик</th>
-<th>Внешняя зависимость</th>
-<th>Доказательство приёмки</th>
-<th>Источник</th>
-</tr>
-</thead>
-<tbody><tr>
-<td>Позиционирование</td>
-<td>Аудитория, приоритетные услуги, география и обещание</td>
-<td>Решение заказчика / синтез стратега</td>
-<td>Цели бизнеса, приоритеты и исключения</td>
-<td>Рыночные или юридические ограничения при необходимости</td>
-<td>Утверждённый positioning brief</td>
-<td>Discovery / стратегия</td>
-</tr>
-<tr>
-<td>Тексты</td>
-<td>Страницы, сообщения и количество раундов правок</td>
-<td>Названный владелец текстов</td>
-<td>Факты, предложения, тон и утверждения</td>
-<td>Профильная или юридическая проверка при необходимости</td>
-<td>Утверждённые тексты привязаны к страницам</td>
-<td>Контент / SOW</td>
-</tr>
-<tr>
-<td>Проверка фактов</td>
-<td>Услуги, зоны работы, цены/условия и доказуемые утверждения</td>
-<td>Названный владелец фактов</td>
-<td>Первичные данные и подтверждающие материалы</td>
-<td>Регуляторные или лицензионные данные при необходимости</td>
-<td>Факт-лист утверждён до публикации</td>
-<td>Ответственность за контент</td>
-</tr>
-<tr>
-<td>Перевод</td>
-<td>Языки, страницы, терминология и глубина локализации</td>
-<td>Ответственный за перевод/локализацию</td>
-<td>Глоссарий, предпочтительные термины и утверждения</td>
-<td>Переводчик или ресурс локализации</td>
-<td>Утверждённые локализованные страницы</td>
-<td>Языковой scope</td>
-</tr>
-<tr>
-<td>Фотографии</td>
-<td>Нужные сюжеты, форматы, лицензии и сроки</td>
-<td>Названный владелец ассетов</td>
-<td>Существующие материалы или доступ к съёмке</td>
-<td>Фотограф, сток или поставщик лицензии</td>
-<td>Утверждённые production-ready изображения</td>
-<td>Ассеты / контент</td>
-</tr>
-<tr>
-<td>Проверка конфиденциальности и юридических формулировок</td>
-<td>Privacy, согласия, регулируемые заявления и legal wording в scope</td>
-<td>Владелец решения со стороны заказчика / назначенный reviewer</td>
-<td>Политики, обязательные уведомления и ограничения бизнеса</td>
-<td>Юридическая проверка, если она требуется бизнесу</td>
-<td>Утверждённые формулировки или документированное исключение</td>
-<td>Legal / compliance responsibility</td>
-</tr>
-<tr>
-<td>Интеграции</td>
-<td>Названные системы, поток данных, доступы и тестовый сценарий</td>
-<td>Ответственный за интеграцию</td>
-<td>Доступы к аккаунтам и бизнес-правила</td>
-<td>Сторонняя платформа или API</td>
-<td>Успешные согласованные test cases</td>
-<td>Integration scope</td>
-</tr>
-<tr>
-<td>Финальное утверждение</td>
-<td>Страницы, контент, функции и решение о запуске</td>
-<td>Названный утверждающий со стороны клиента</td>
-<td>Консолидированное финальное решение</td>
-<td>Согласование заинтересованных лиц при необходимости</td>
-<td>Письменное утверждение или signed acceptance</td>
-<td>Приёмка / запуск</td>
-</tr></tbody></table></div><p>Внешняя зависимость не отменяет ответственности за процесс. Если используется третья сторона, предложение должно определить:</p><ul>
+</ul><p>Матрица должна разделять объём, ответственность, материалы и решения заказчика, внешнюю зависимость и приёмку.</p><div class="insight-v2-table-wrap p03-matrix p03-matrix--responsibility" data-p03-matrix="4"><table class="insight-v2-decision-table insight-v2-table--generic" role="table" aria-labelledby="p03-t4-caption"><caption id="p03-t4-caption">3. Кто предоставляет контент и принимает решения</caption>
+<thead role="rowgroup"><tr role="row"><th scope="col" role="columnheader" id="p03-t4-c0">Компонент</th><th scope="col" role="columnheader" id="p03-t4-c1">Объём (scope)</th><th scope="col" role="columnheader" id="p03-t4-c2">Ответственный</th><th scope="col" role="columnheader" id="p03-t4-c3">Что предоставляет заказчик</th><th scope="col" role="columnheader" id="p03-t4-c4">Внешняя зависимость</th><th scope="col" role="columnheader" id="p03-t4-c5">Доказательство приёмки</th><th scope="col" role="columnheader" id="p03-t4-c6">Источник</th></tr></thead>
+<tbody role="rowgroup"><tr role="row"><th scope="row" role="rowheader" id="p03-t4-r1" headers="p03-t4-c0"><span class="p03-index" aria-hidden="true">01</span><span class="p03-cell-value">Позиционирование</span></th><td role="cell" headers="p03-t4-r1 p03-t4-c1"><span class="p03-cell-label" aria-hidden="true">Объём (scope)</span><span class="p03-cell-value">Аудитория, приоритетные услуги, география и обещание</span></td><td role="cell" headers="p03-t4-r1 p03-t4-c2"><span class="p03-cell-label" aria-hidden="true">Ответственный</span><span class="p03-cell-value">Решение заказчика / синтез стратега</span></td><td role="cell" headers="p03-t4-r1 p03-t4-c3"><span class="p03-cell-label" aria-hidden="true">Что предоставляет заказчик</span><span class="p03-cell-value">Цели бизнеса, приоритеты и исключения</span></td><td role="cell" headers="p03-t4-r1 p03-t4-c4"><span class="p03-cell-label" aria-hidden="true">Внешняя зависимость</span><span class="p03-cell-value">Рыночные или юридические ограничения при необходимости</span></td><td role="cell" headers="p03-t4-r1 p03-t4-c5"><span class="p03-cell-label" aria-hidden="true">Доказательство приёмки</span><span class="p03-cell-value">Утверждённый positioning brief</span></td><td role="cell" headers="p03-t4-r1 p03-t4-c6"><span class="p03-cell-label" aria-hidden="true">Источник</span><span class="p03-cell-value">Discovery / стратегия</span></td></tr>
+<tr role="row"><th scope="row" role="rowheader" id="p03-t4-r2" headers="p03-t4-c0"><span class="p03-index" aria-hidden="true">02</span><span class="p03-cell-value">Тексты</span></th><td role="cell" headers="p03-t4-r2 p03-t4-c1"><span class="p03-cell-label" aria-hidden="true">Объём (scope)</span><span class="p03-cell-value">Страницы, сообщения и количество раундов правок</span></td><td role="cell" headers="p03-t4-r2 p03-t4-c2"><span class="p03-cell-label" aria-hidden="true">Ответственный</span><span class="p03-cell-value">Названный владелец текстов</span></td><td role="cell" headers="p03-t4-r2 p03-t4-c3"><span class="p03-cell-label" aria-hidden="true">Что предоставляет заказчик</span><span class="p03-cell-value">Факты, предложения, тон и утверждения</span></td><td role="cell" headers="p03-t4-r2 p03-t4-c4"><span class="p03-cell-label" aria-hidden="true">Внешняя зависимость</span><span class="p03-cell-value">Профильная или юридическая проверка при необходимости</span></td><td role="cell" headers="p03-t4-r2 p03-t4-c5"><span class="p03-cell-label" aria-hidden="true">Доказательство приёмки</span><span class="p03-cell-value">Утверждённые тексты привязаны к страницам</span></td><td role="cell" headers="p03-t4-r2 p03-t4-c6"><span class="p03-cell-label" aria-hidden="true">Источник</span><span class="p03-cell-value">Контент / SOW</span></td></tr>
+<tr role="row"><th scope="row" role="rowheader" id="p03-t4-r3" headers="p03-t4-c0"><span class="p03-index" aria-hidden="true">03</span><span class="p03-cell-value">Проверка фактов</span></th><td role="cell" headers="p03-t4-r3 p03-t4-c1"><span class="p03-cell-label" aria-hidden="true">Объём (scope)</span><span class="p03-cell-value">Услуги, зоны работы, цены/условия и доказуемые утверждения</span></td><td role="cell" headers="p03-t4-r3 p03-t4-c2"><span class="p03-cell-label" aria-hidden="true">Ответственный</span><span class="p03-cell-value">Названный владелец фактов</span></td><td role="cell" headers="p03-t4-r3 p03-t4-c3"><span class="p03-cell-label" aria-hidden="true">Что предоставляет заказчик</span><span class="p03-cell-value">Первичные данные и подтверждающие материалы</span></td><td role="cell" headers="p03-t4-r3 p03-t4-c4"><span class="p03-cell-label" aria-hidden="true">Внешняя зависимость</span><span class="p03-cell-value">Регуляторные или лицензионные данные при необходимости</span></td><td role="cell" headers="p03-t4-r3 p03-t4-c5"><span class="p03-cell-label" aria-hidden="true">Доказательство приёмки</span><span class="p03-cell-value">Факт-лист утверждён до публикации</span></td><td role="cell" headers="p03-t4-r3 p03-t4-c6"><span class="p03-cell-label" aria-hidden="true">Источник</span><span class="p03-cell-value">Ответственность за контент</span></td></tr>
+<tr role="row"><th scope="row" role="rowheader" id="p03-t4-r4" headers="p03-t4-c0"><span class="p03-index" aria-hidden="true">04</span><span class="p03-cell-value">Перевод</span></th><td role="cell" headers="p03-t4-r4 p03-t4-c1"><span class="p03-cell-label" aria-hidden="true">Объём (scope)</span><span class="p03-cell-value">Языки, страницы, терминология и глубина локализации</span></td><td role="cell" headers="p03-t4-r4 p03-t4-c2"><span class="p03-cell-label" aria-hidden="true">Ответственный</span><span class="p03-cell-value">Ответственный за перевод/локализацию</span></td><td role="cell" headers="p03-t4-r4 p03-t4-c3"><span class="p03-cell-label" aria-hidden="true">Что предоставляет заказчик</span><span class="p03-cell-value">Глоссарий, предпочтительные термины и утверждения</span></td><td role="cell" headers="p03-t4-r4 p03-t4-c4"><span class="p03-cell-label" aria-hidden="true">Внешняя зависимость</span><span class="p03-cell-value">Переводчик или ресурс локализации</span></td><td role="cell" headers="p03-t4-r4 p03-t4-c5"><span class="p03-cell-label" aria-hidden="true">Доказательство приёмки</span><span class="p03-cell-value">Утверждённые локализованные страницы</span></td><td role="cell" headers="p03-t4-r4 p03-t4-c6"><span class="p03-cell-label" aria-hidden="true">Источник</span><span class="p03-cell-value">Языковой scope</span></td></tr>
+<tr role="row"><th scope="row" role="rowheader" id="p03-t4-r5" headers="p03-t4-c0"><span class="p03-index" aria-hidden="true">05</span><span class="p03-cell-value">Фотографии</span></th><td role="cell" headers="p03-t4-r5 p03-t4-c1"><span class="p03-cell-label" aria-hidden="true">Объём (scope)</span><span class="p03-cell-value">Нужные сюжеты, форматы, лицензии и сроки</span></td><td role="cell" headers="p03-t4-r5 p03-t4-c2"><span class="p03-cell-label" aria-hidden="true">Ответственный</span><span class="p03-cell-value">Названный владелец ассетов</span></td><td role="cell" headers="p03-t4-r5 p03-t4-c3"><span class="p03-cell-label" aria-hidden="true">Что предоставляет заказчик</span><span class="p03-cell-value">Существующие материалы или доступ к съёмке</span></td><td role="cell" headers="p03-t4-r5 p03-t4-c4"><span class="p03-cell-label" aria-hidden="true">Внешняя зависимость</span><span class="p03-cell-value">Фотограф, сток или поставщик лицензии</span></td><td role="cell" headers="p03-t4-r5 p03-t4-c5"><span class="p03-cell-label" aria-hidden="true">Доказательство приёмки</span><span class="p03-cell-value">Утверждённые production-ready изображения</span></td><td role="cell" headers="p03-t4-r5 p03-t4-c6"><span class="p03-cell-label" aria-hidden="true">Источник</span><span class="p03-cell-value">Ассеты / контент</span></td></tr>
+<tr role="row"><th scope="row" role="rowheader" id="p03-t4-r6" headers="p03-t4-c0"><span class="p03-index" aria-hidden="true">06</span><span class="p03-cell-value">Проверка конфиденциальности и юридических формулировок</span></th><td role="cell" headers="p03-t4-r6 p03-t4-c1"><span class="p03-cell-label" aria-hidden="true">Объём (scope)</span><span class="p03-cell-value">Privacy, согласия, регулируемые заявления и legal wording в scope</span></td><td role="cell" headers="p03-t4-r6 p03-t4-c2"><span class="p03-cell-label" aria-hidden="true">Ответственный</span><span class="p03-cell-value">Владелец решения со стороны заказчика / назначенный reviewer</span></td><td role="cell" headers="p03-t4-r6 p03-t4-c3"><span class="p03-cell-label" aria-hidden="true">Что предоставляет заказчик</span><span class="p03-cell-value">Политики, обязательные уведомления и ограничения бизнеса</span></td><td role="cell" headers="p03-t4-r6 p03-t4-c4"><span class="p03-cell-label" aria-hidden="true">Внешняя зависимость</span><span class="p03-cell-value">Юридическая проверка, если она требуется бизнесу</span></td><td role="cell" headers="p03-t4-r6 p03-t4-c5"><span class="p03-cell-label" aria-hidden="true">Доказательство приёмки</span><span class="p03-cell-value">Утверждённые формулировки или документированное исключение</span></td><td role="cell" headers="p03-t4-r6 p03-t4-c6"><span class="p03-cell-label" aria-hidden="true">Источник</span><span class="p03-cell-value">Legal / compliance responsibility</span></td></tr>
+<tr role="row"><th scope="row" role="rowheader" id="p03-t4-r7" headers="p03-t4-c0"><span class="p03-index" aria-hidden="true">07</span><span class="p03-cell-value">Интеграции</span></th><td role="cell" headers="p03-t4-r7 p03-t4-c1"><span class="p03-cell-label" aria-hidden="true">Объём (scope)</span><span class="p03-cell-value">Названные системы, поток данных, доступы и тестовый сценарий</span></td><td role="cell" headers="p03-t4-r7 p03-t4-c2"><span class="p03-cell-label" aria-hidden="true">Ответственный</span><span class="p03-cell-value">Ответственный за интеграцию</span></td><td role="cell" headers="p03-t4-r7 p03-t4-c3"><span class="p03-cell-label" aria-hidden="true">Что предоставляет заказчик</span><span class="p03-cell-value">Доступы к аккаунтам и бизнес-правила</span></td><td role="cell" headers="p03-t4-r7 p03-t4-c4"><span class="p03-cell-label" aria-hidden="true">Внешняя зависимость</span><span class="p03-cell-value">Сторонняя платформа или API</span></td><td role="cell" headers="p03-t4-r7 p03-t4-c5"><span class="p03-cell-label" aria-hidden="true">Доказательство приёмки</span><span class="p03-cell-value">Успешные согласованные test cases</span></td><td role="cell" headers="p03-t4-r7 p03-t4-c6"><span class="p03-cell-label" aria-hidden="true">Источник</span><span class="p03-cell-value">Integration scope</span></td></tr>
+<tr role="row"><th scope="row" role="rowheader" id="p03-t4-r8" headers="p03-t4-c0"><span class="p03-index" aria-hidden="true">08</span><span class="p03-cell-value">Финальное утверждение</span></th><td role="cell" headers="p03-t4-r8 p03-t4-c1"><span class="p03-cell-label" aria-hidden="true">Объём (scope)</span><span class="p03-cell-value">Страницы, контент, функции и решение о запуске</span></td><td role="cell" headers="p03-t4-r8 p03-t4-c2"><span class="p03-cell-label" aria-hidden="true">Ответственный</span><span class="p03-cell-value">Названный утверждающий со стороны клиента</span></td><td role="cell" headers="p03-t4-r8 p03-t4-c3"><span class="p03-cell-label" aria-hidden="true">Что предоставляет заказчик</span><span class="p03-cell-value">Консолидированное финальное решение</span></td><td role="cell" headers="p03-t4-r8 p03-t4-c4"><span class="p03-cell-label" aria-hidden="true">Внешняя зависимость</span><span class="p03-cell-value">Согласование заинтересованных лиц при необходимости</span></td><td role="cell" headers="p03-t4-r8 p03-t4-c5"><span class="p03-cell-label" aria-hidden="true">Доказательство приёмки</span><span class="p03-cell-value">Письменное утверждение или signed acceptance</span></td><td role="cell" headers="p03-t4-r8 p03-t4-c6"><span class="p03-cell-label" aria-hidden="true">Источник</span><span class="p03-cell-value">Приёмка / запуск</span></td></tr></tbody></table></div><p>Внешняя зависимость не отменяет ответственности за процесс. Если используется третья сторона, предложение должно определить:</p><ul>
 <li>кто координирует подключение;</li>
 <li>кто предоставляет доступ;</li>
 <li>кто утверждает и оплачивает расходы;</li>
@@ -520,58 +467,14 @@ toc:
 <li>входят ли исходники или репозиторий.</li>
 </ul>
 <p>Существенные вопросы конкретного договора проверяет американский юрист.</p>
-<section class="insight-v2-module" data-module="business-control-map"><h3>Карта прав и практического контроля</h3><div class="insight-v2-table-wrap" style="--iv2-table-min:980px" tabindex="0" aria-label="Карта прав и практического контроля"><table class="insight-v2-decision-table insight-v2-table--generic"><caption>Карта прав и практического контроля</caption>
-<thead>
-<tr>
-<th>Актив или аккаунт</th>
-<th>Права или лицензия</th>
-<th>Административный доступ</th>
-<th>Владелец платёжного аккаунта</th>
-<th>Порядок передачи или экспорта</th>
-</tr>
-</thead>
-<tbody><tr>
-<td>Домен</td>
-<td>Регистрант и условия контроля документированы</td>
-<td>Admin-доступ к регистратору под контролем клиента</td>
-<td>Платёжный метод под контролем бизнеса</td>
-<td>EPP/auth-код и инструкция по переносу</td>
-</tr>
-<tr>
-<td>Хостинг</td>
-<td>Тариф и условия сервиса документированы</td>
-<td>Owner/admin-доступ клиента</td>
-<td>Назван владелец оплаты</td>
-<td>Резервная копия, экспорт или путь миграции</td>
-</tr>
-<tr>
-<td>CMS</td>
-<td>Условия лицензии или тарифа документированы</td>
-<td>Доступ уровня owner/admin</td>
-<td>Назван плательщик, если сервис платный</td>
-<td>Экспорт контента плюс передача admin-доступа</td>
-</tr>
-<tr>
-<td>Analytics / Search Console</td>
-<td>Доступ бизнеса к property/account документирован</td>
-<td>Доступ уровня admin/owner</td>
-<td>Назван плательщик, если применимо</td>
-<td>Передача пользователей/прав и доступ к экспорту</td>
-</tr>
-<tr>
-<td>Код и репозиторий</td>
-<td>Права на исходники соответствуют подписанному договору</td>
-<td>Admin-доступ к репозиторию или эквивалент</td>
-<td>Назван плательщик, если сервис платный</td>
-<td>Clone/export плюс передача credentials</td>
-</tr>
-<tr>
-<td>Фото, шрифты и плагины</td>
-<td>Лицензии и права повторного использования документированы</td>
-<td>Исходники, ключи или admin-доступ где применимо</td>
-<td>Назван плательщик платных ассетов</td>
-<td>Оригиналы файлов, записи лицензий и ключи</td>
-</tr></tbody></table></div><p>Эта таблица не заменяет юридическую проверку. Она показывает, где общая фраза «всё принадлежит клиенту» должна быть разложена на проверяемые поля.</p><hr></section>
+<section class="insight-v2-module" data-module="business-control-map"><h3>Карта прав и практического контроля</h3><div class="insight-v2-table-wrap p03-matrix p03-matrix--control" data-p03-matrix="5"><p class="p03-matrix__note" id="control-handover">Передача контроля: пример домена. Проверяйте регистратора и регистранта, административный доступ и DNS, оплату и порядок переноса отдельно. Сам по себе вход в аккаунт не подтверждает юридические права.</p><table class="insight-v2-decision-table insight-v2-table--generic" role="table" aria-labelledby="p03-t5-caption"><caption id="p03-t5-caption">Карта прав и практического контроля</caption>
+<thead role="rowgroup"><tr role="row"><th scope="col" role="columnheader" id="p03-t5-c0">Актив или аккаунт</th><th scope="col" role="columnheader" id="p03-t5-c1">Права или лицензия</th><th scope="col" role="columnheader" id="p03-t5-c2">Административный доступ</th><th scope="col" role="columnheader" id="p03-t5-c3">Владелец платёжного аккаунта</th><th scope="col" role="columnheader" id="p03-t5-c4">Порядок передачи или экспорта</th></tr></thead>
+<tbody role="rowgroup"><tr role="row" class="p03-specimen p03-control" data-p03-specimen="control"><th scope="row" role="rowheader" id="p03-t5-r1" headers="p03-t5-c0"><span class="p03-specimen__name" aria-hidden="true">03 / Передача контроля</span><span class="p03-index" aria-hidden="true">01</span><span class="p03-cell-value">Домен</span></th><td role="cell" headers="p03-t5-r1 p03-t5-c1"><span class="p03-cell-label" aria-hidden="true">Права или лицензия</span><span class="p03-cell-value">Регистрант и условия контроля документированы</span></td><td role="cell" headers="p03-t5-r1 p03-t5-c2"><span class="p03-cell-label" aria-hidden="true">Административный доступ</span><span class="p03-cell-value">Admin-доступ к регистратору под контролем клиента</span></td><td role="cell" headers="p03-t5-r1 p03-t5-c3"><span class="p03-cell-label" aria-hidden="true">Владелец платёжного аккаунта</span><span class="p03-cell-value">Платёжный метод под контролем бизнеса</span></td><td role="cell" headers="p03-t5-r1 p03-t5-c4"><span class="p03-cell-label" aria-hidden="true">Порядок передачи или экспорта</span><span class="p03-cell-value">EPP/auth-код и инструкция по переносу</span></td></tr>
+<tr role="row"><th scope="row" role="rowheader" id="p03-t5-r2" headers="p03-t5-c0"><span class="p03-index" aria-hidden="true">02</span><span class="p03-cell-value">Хостинг</span></th><td role="cell" headers="p03-t5-r2 p03-t5-c1"><span class="p03-cell-label" aria-hidden="true">Права или лицензия</span><span class="p03-cell-value">Тариф и условия сервиса документированы</span></td><td role="cell" headers="p03-t5-r2 p03-t5-c2"><span class="p03-cell-label" aria-hidden="true">Административный доступ</span><span class="p03-cell-value">Owner/admin-доступ клиента</span></td><td role="cell" headers="p03-t5-r2 p03-t5-c3"><span class="p03-cell-label" aria-hidden="true">Владелец платёжного аккаунта</span><span class="p03-cell-value">Назван владелец оплаты</span></td><td role="cell" headers="p03-t5-r2 p03-t5-c4"><span class="p03-cell-label" aria-hidden="true">Порядок передачи или экспорта</span><span class="p03-cell-value">Резервная копия, экспорт или путь миграции</span></td></tr>
+<tr role="row"><th scope="row" role="rowheader" id="p03-t5-r3" headers="p03-t5-c0"><span class="p03-index" aria-hidden="true">03</span><span class="p03-cell-value">CMS</span></th><td role="cell" headers="p03-t5-r3 p03-t5-c1"><span class="p03-cell-label" aria-hidden="true">Права или лицензия</span><span class="p03-cell-value">Условия лицензии или тарифа документированы</span></td><td role="cell" headers="p03-t5-r3 p03-t5-c2"><span class="p03-cell-label" aria-hidden="true">Административный доступ</span><span class="p03-cell-value">Доступ уровня owner/admin</span></td><td role="cell" headers="p03-t5-r3 p03-t5-c3"><span class="p03-cell-label" aria-hidden="true">Владелец платёжного аккаунта</span><span class="p03-cell-value">Назван плательщик, если сервис платный</span></td><td role="cell" headers="p03-t5-r3 p03-t5-c4"><span class="p03-cell-label" aria-hidden="true">Порядок передачи или экспорта</span><span class="p03-cell-value">Экспорт контента плюс передача admin-доступа</span></td></tr>
+<tr role="row"><th scope="row" role="rowheader" id="p03-t5-r4" headers="p03-t5-c0"><span class="p03-index" aria-hidden="true">04</span><span class="p03-cell-value">Analytics / Search Console</span></th><td role="cell" headers="p03-t5-r4 p03-t5-c1"><span class="p03-cell-label" aria-hidden="true">Права или лицензия</span><span class="p03-cell-value">Доступ бизнеса к property/account документирован</span></td><td role="cell" headers="p03-t5-r4 p03-t5-c2"><span class="p03-cell-label" aria-hidden="true">Административный доступ</span><span class="p03-cell-value">Доступ уровня admin/owner</span></td><td role="cell" headers="p03-t5-r4 p03-t5-c3"><span class="p03-cell-label" aria-hidden="true">Владелец платёжного аккаунта</span><span class="p03-cell-value">Назван плательщик, если применимо</span></td><td role="cell" headers="p03-t5-r4 p03-t5-c4"><span class="p03-cell-label" aria-hidden="true">Порядок передачи или экспорта</span><span class="p03-cell-value">Передача пользователей/прав и доступ к экспорту</span></td></tr>
+<tr role="row"><th scope="row" role="rowheader" id="p03-t5-r5" headers="p03-t5-c0"><span class="p03-index" aria-hidden="true">05</span><span class="p03-cell-value">Код и репозиторий</span></th><td role="cell" headers="p03-t5-r5 p03-t5-c1"><span class="p03-cell-label" aria-hidden="true">Права или лицензия</span><span class="p03-cell-value">Права на исходники соответствуют подписанному договору</span></td><td role="cell" headers="p03-t5-r5 p03-t5-c2"><span class="p03-cell-label" aria-hidden="true">Административный доступ</span><span class="p03-cell-value">Admin-доступ к репозиторию или эквивалент</span></td><td role="cell" headers="p03-t5-r5 p03-t5-c3"><span class="p03-cell-label" aria-hidden="true">Владелец платёжного аккаунта</span><span class="p03-cell-value">Назван плательщик, если сервис платный</span></td><td role="cell" headers="p03-t5-r5 p03-t5-c4"><span class="p03-cell-label" aria-hidden="true">Порядок передачи или экспорта</span><span class="p03-cell-value">Clone/export плюс передача credentials</span></td></tr>
+<tr role="row"><th scope="row" role="rowheader" id="p03-t5-r6" headers="p03-t5-c0"><span class="p03-index" aria-hidden="true">06</span><span class="p03-cell-value">Фото, шрифты и плагины</span></th><td role="cell" headers="p03-t5-r6 p03-t5-c1"><span class="p03-cell-label" aria-hidden="true">Права или лицензия</span><span class="p03-cell-value">Лицензии и права повторного использования документированы</span></td><td role="cell" headers="p03-t5-r6 p03-t5-c2"><span class="p03-cell-label" aria-hidden="true">Административный доступ</span><span class="p03-cell-value">Исходники, ключи или admin-доступ где применимо</span></td><td role="cell" headers="p03-t5-r6 p03-t5-c3"><span class="p03-cell-label" aria-hidden="true">Владелец платёжного аккаунта</span><span class="p03-cell-value">Назван плательщик платных ассетов</span></td><td role="cell" headers="p03-t5-r6 p03-t5-c4"><span class="p03-cell-label" aria-hidden="true">Порядок передачи или экспорта</span><span class="p03-cell-value">Оригиналы файлов, записи лицензий и ключи</span></td></tr></tbody></table></div><p>Эта таблица не заменяет юридическую проверку. Она показывает, где общая фраза «всё принадлежит клиенту» должна быть разложена на проверяемые поля.</p><hr></section>
 
 <section class="insight-v2-module" data-module="technology-diagnostic integration-specification"><h2 id="section-8">5. Почему выбрана именно эта технология</h2><p>Платформа важна из-за модели эксплуатации, а не потому, что одно название универсально лучше другого. До выбора технологии полезно отдельно определить <a href="/ru/websites-branding/">архитектуру сайта, объём проектирования и путь клиента до обращения</a>.</p><p>Попросите объяснить:</p><ul>
 <li>почему подход соответствует бизнес-задаче;</li>
@@ -607,58 +510,14 @@ toc:
 <li>учётные данные и документация;</li>
 <li>резервная копия или откат;</li>
 <li>утверждение владельца.</li>
-</ul><p>Для существенных проверок фиксируют не только название, но и доказательство. Для оценки качества результата, отдельно от договорного объёма, используйте <a href="/ru/insights/chto-znachit-premialnyy-sayt-dlya-servisnogo-biznesa/">восемь критериев приёмки сайта</a>.</p><div class="insight-v2-table-wrap" style="--iv2-table-min:980px" tabindex="0" aria-label="6. Когда проект считается завершённым"><table class="insight-v2-decision-table insight-v2-table--generic"><caption>6. Когда проект считается завершённым</caption>
-<thead>
-<tr>
-<th>Проверка</th>
-<th>Ответственный</th>
-<th>Метод и доказательство</th>
-<th>Критерий</th>
-<th>Блокирует запуск</th>
-</tr>
-</thead>
-<tbody><tr>
-<td>Форма и уведомления</td>
-<td>Разработчик + получатель со стороны клиента</td>
-<td>Отправить тестовые заявки; проверить inbox или CRM</td>
-<td>Поля, подтверждение и маршрутизация работают</td>
-<td>Да, если это основной путь заявки</td>
-</tr>
-<tr>
-<td>Мобильное поведение</td>
-<td>Frontend-ответственный</td>
-<td>Проверить согласованные ширины и приоритетные устройства</td>
-<td>Нет обрезки, сломанной вёрстки и недоступных контролов</td>
-<td>Да на приоритетных страницах</td>
-</tr>
-<tr>
-<td>Перенаправления</td>
-<td>Ответственный за миграцию</td>
-<td>Проверить приоритетные старые URL и пройти карту</td>
-<td>URL ведут на нужные назначения с согласованными статусами</td>
-<td>Да при замене существующего сайта</td>
-</tr>
-<tr>
-<td>Аналитика</td>
-<td>Ответственный за аналитику</td>
-<td>Проверить agreed events через debug или realtime</td>
-<td>Требуемые события и конверсии фиксируются как задано</td>
-<td>Условно — по launch scope</td>
-</tr>
-<tr>
-<td>Проверка доступности</td>
-<td>Ответственный за реализацию</td>
-<td>Клавиатура, labels, contrast, zoom и семантика</td>
-<td>Согласованные критические проблемы устранены или документированы</td>
-<td>Да для согласованных критических ошибок</td>
-</tr>
-<tr>
-<td>Передача доступов</td>
-<td>Подрядчик + владелец аккаунтов клиента</td>
-<td>Чек-лист доступов и подтверждение входа клиентом</td>
-<td>Клиент может администрировать все согласованные аккаунты и активы</td>
-<td>Да</td>
-</tr></tbody></table></div><p>Небольшому проекту не нужен документ приёмки на десятки страниц. Но стороны должны одинаково понимать, как подтверждается завершение и какие проблемы блокируют запуск.</p><p class="insight-v2-evidence">W3C рекомендует оценивать доступность на ранних этапах и в ходе разработки, когда проблемы проще исправить. Ни один автоматический инструмент не способен самостоятельно определить, доступен ли сайт; требуется квалифицированная человеческая оценка. См. <a href="https://www.w3.org/WAI/test-evaluate/">W3C по оценке доступности</a>.</p><p>Одна оценка Lighthouse также не должна быть единственным определением качества.</p><hr></section>
+</ul><p>Для существенных проверок фиксируют не только название, но и доказательство. Для оценки качества результата, отдельно от договорного объёма, используйте <a href="/ru/insights/chto-znachit-premialnyy-sayt-dlya-servisnogo-biznesa/">восемь критериев приёмки сайта</a>.</p><div class="insight-v2-table-wrap p03-matrix p03-matrix--acceptance" data-p03-matrix="6"><table class="insight-v2-decision-table insight-v2-table--generic" role="table" aria-labelledby="p03-t6-caption"><caption id="p03-t6-caption">6. Когда проект считается завершённым</caption>
+<thead role="rowgroup"><tr role="row"><th scope="col" role="columnheader" id="p03-t6-c0">Проверка</th><th scope="col" role="columnheader" id="p03-t6-c1">Ответственный</th><th scope="col" role="columnheader" id="p03-t6-c2">Метод и доказательство</th><th scope="col" role="columnheader" id="p03-t6-c3">Критерий</th><th scope="col" role="columnheader" id="p03-t6-c4">Блокирует запуск</th></tr></thead>
+<tbody role="rowgroup"><tr role="row"><th scope="row" role="rowheader" id="p03-t6-r1" headers="p03-t6-c0"><span class="p03-index" aria-hidden="true">01</span><span class="p03-cell-value">Форма и уведомления</span></th><td role="cell" headers="p03-t6-r1 p03-t6-c1"><span class="p03-cell-label" aria-hidden="true">Ответственный</span><span class="p03-cell-value">Разработчик + получатель со стороны клиента</span></td><td role="cell" headers="p03-t6-r1 p03-t6-c2"><span class="p03-cell-label" aria-hidden="true">Метод и доказательство</span><span class="p03-cell-value">Отправить тестовые заявки; проверить inbox или CRM</span></td><td role="cell" headers="p03-t6-r1 p03-t6-c3"><span class="p03-cell-label" aria-hidden="true">Критерий</span><span class="p03-cell-value">Поля, подтверждение и маршрутизация работают</span></td><td role="cell" headers="p03-t6-r1 p03-t6-c4"><span class="p03-cell-label" aria-hidden="true">Блокирует запуск</span><span class="p03-cell-value">Да, если это основной путь заявки</span></td></tr>
+<tr role="row"><th scope="row" role="rowheader" id="p03-t6-r2" headers="p03-t6-c0"><span class="p03-index" aria-hidden="true">02</span><span class="p03-cell-value">Мобильное поведение</span></th><td role="cell" headers="p03-t6-r2 p03-t6-c1"><span class="p03-cell-label" aria-hidden="true">Ответственный</span><span class="p03-cell-value">Frontend-ответственный</span></td><td role="cell" headers="p03-t6-r2 p03-t6-c2"><span class="p03-cell-label" aria-hidden="true">Метод и доказательство</span><span class="p03-cell-value">Проверить согласованные ширины и приоритетные устройства</span></td><td role="cell" headers="p03-t6-r2 p03-t6-c3"><span class="p03-cell-label" aria-hidden="true">Критерий</span><span class="p03-cell-value">Нет обрезки, сломанной вёрстки и недоступных контролов</span></td><td role="cell" headers="p03-t6-r2 p03-t6-c4"><span class="p03-cell-label" aria-hidden="true">Блокирует запуск</span><span class="p03-cell-value">Да на приоритетных страницах</span></td></tr>
+<tr role="row"><th scope="row" role="rowheader" id="p03-t6-r3" headers="p03-t6-c0"><span class="p03-index" aria-hidden="true">03</span><span class="p03-cell-value">Перенаправления</span></th><td role="cell" headers="p03-t6-r3 p03-t6-c1"><span class="p03-cell-label" aria-hidden="true">Ответственный</span><span class="p03-cell-value">Ответственный за миграцию</span></td><td role="cell" headers="p03-t6-r3 p03-t6-c2"><span class="p03-cell-label" aria-hidden="true">Метод и доказательство</span><span class="p03-cell-value">Проверить приоритетные старые URL и пройти карту</span></td><td role="cell" headers="p03-t6-r3 p03-t6-c3"><span class="p03-cell-label" aria-hidden="true">Критерий</span><span class="p03-cell-value">URL ведут на нужные назначения с согласованными статусами</span></td><td role="cell" headers="p03-t6-r3 p03-t6-c4"><span class="p03-cell-label" aria-hidden="true">Блокирует запуск</span><span class="p03-cell-value">Да при замене существующего сайта</span></td></tr>
+<tr role="row"><th scope="row" role="rowheader" id="p03-t6-r4" headers="p03-t6-c0"><span class="p03-index" aria-hidden="true">04</span><span class="p03-cell-value">Аналитика</span></th><td role="cell" headers="p03-t6-r4 p03-t6-c1"><span class="p03-cell-label" aria-hidden="true">Ответственный</span><span class="p03-cell-value">Ответственный за аналитику</span></td><td role="cell" headers="p03-t6-r4 p03-t6-c2"><span class="p03-cell-label" aria-hidden="true">Метод и доказательство</span><span class="p03-cell-value">Проверить agreed events через debug или realtime</span></td><td role="cell" headers="p03-t6-r4 p03-t6-c3"><span class="p03-cell-label" aria-hidden="true">Критерий</span><span class="p03-cell-value">Требуемые события и конверсии фиксируются как задано</span></td><td role="cell" headers="p03-t6-r4 p03-t6-c4"><span class="p03-cell-label" aria-hidden="true">Блокирует запуск</span><span class="p03-cell-value">Условно — по launch scope</span></td></tr>
+<tr role="row"><th scope="row" role="rowheader" id="p03-t6-r5" headers="p03-t6-c0"><span class="p03-index" aria-hidden="true">05</span><span class="p03-cell-value">Проверка доступности</span></th><td role="cell" headers="p03-t6-r5 p03-t6-c1"><span class="p03-cell-label" aria-hidden="true">Ответственный</span><span class="p03-cell-value">Ответственный за реализацию</span></td><td role="cell" headers="p03-t6-r5 p03-t6-c2"><span class="p03-cell-label" aria-hidden="true">Метод и доказательство</span><span class="p03-cell-value">Клавиатура, labels, contrast, zoom и семантика</span></td><td role="cell" headers="p03-t6-r5 p03-t6-c3"><span class="p03-cell-label" aria-hidden="true">Критерий</span><span class="p03-cell-value">Согласованные критические проблемы устранены или документированы</span></td><td role="cell" headers="p03-t6-r5 p03-t6-c4"><span class="p03-cell-label" aria-hidden="true">Блокирует запуск</span><span class="p03-cell-value">Да для согласованных критических ошибок</span></td></tr>
+<tr role="row"><th scope="row" role="rowheader" id="p03-t6-r6" headers="p03-t6-c0"><span class="p03-index" aria-hidden="true">06</span><span class="p03-cell-value">Передача доступов</span></th><td role="cell" headers="p03-t6-r6 p03-t6-c1"><span class="p03-cell-label" aria-hidden="true">Ответственный</span><span class="p03-cell-value">Подрядчик + владелец аккаунтов клиента</span></td><td role="cell" headers="p03-t6-r6 p03-t6-c2"><span class="p03-cell-label" aria-hidden="true">Метод и доказательство</span><span class="p03-cell-value">Чек-лист доступов и подтверждение входа клиентом</span></td><td role="cell" headers="p03-t6-r6 p03-t6-c3"><span class="p03-cell-label" aria-hidden="true">Критерий</span><span class="p03-cell-value">Клиент может администрировать все согласованные аккаунты и активы</span></td><td role="cell" headers="p03-t6-r6 p03-t6-c4"><span class="p03-cell-label" aria-hidden="true">Блокирует запуск</span><span class="p03-cell-value">Да</span></td></tr></tbody></table></div><p>Небольшому проекту не нужен документ приёмки на десятки страниц. Но стороны должны одинаково понимать, как подтверждается завершение и какие проблемы блокируют запуск.</p><p class="insight-v2-evidence">W3C рекомендует оценивать доступность на ранних этапах и в ходе разработки, когда проблемы проще исправить. Ни один автоматический инструмент не способен самостоятельно определить, доступен ли сайт; требуется квалифицированная человеческая оценка. См. <a href="https://www.w3.org/WAI/test-evaluate/">W3C по оценке доступности</a>.</p><p>Одна оценка Lighthouse также не должна быть единственным определением качества.</p><hr></section>
 
 <section class="insight-v2-module" data-module="change-taxonomy"><h2 id="section-10">7. Правки, изменение объёма, ошибки и поддержка — разные вещи</h2><h3>Правка</h3><p>Изменение внутри согласованного результата до его утверждения.</p><h3>Запрос на изменение (<code>change request</code>)</h3><p>Новая задача или изменившееся решение, расширяющее первоначальный объём.</p><h3>Ошибка (<code>defect</code>)</h3><p>Результат не соответствует согласованному поведению или критериям приёмки.</p><h3>Поддержка (<code>maintenance</code>)</h3><p>Работа после запуска, например:</p><ul>
 <li>обновления;</li>
@@ -711,90 +570,16 @@ toc:
 <li>Описан ли риск и приемлем ли он для бизнеса?</li>
 </ol><p>Например, закрытая платформа подрядчика может быть удобной и хорошо поддерживаемой. Но клиент должен заранее понимать доступ, экспорт, перенос и последствия прекращения оплаты.</p><hr></section>
 
-<section class="insight-v2-module" data-module="abc-comparison"><h2 id="section-13">10. Как сравнить несколько предложений</h2><p>Сравнивайте не количество обещаний, а закрытые и осознанно принятые риски.</p><div class="insight-v2-table-wrap" style="--iv2-table-min:1080px" tabindex="0" aria-label="10. Как сравнить несколько предложений"><table class="insight-v2-decision-table insight-v2-table--generic"><caption>10. Как сравнить несколько предложений</caption>
-<thead>
-<tr>
-<th>Критерий</th>
-<th>Предложение A</th>
-<th>Источник A</th>
-<th>Предложение B</th>
-<th>Источник B</th>
-<th>Предложение C</th>
-<th>Источник C</th>
-</tr>
-</thead>
-<tbody><tr>
-<td>Бизнес-задача</td>
-<td>Аудитория / результат / следующий шаг</td>
-<td>Страница / пункт</td>
-<td>Аудитория / результат / следующий шаг</td>
-<td>Страница / пункт</td>
-<td>Аудитория / результат / следующий шаг</td>
-<td>Страница / пункт</td>
-</tr>
-<tr>
-<td>Результаты и исключения</td>
-<td>Что включено + что исключено</td>
-<td>Страница / пункт</td>
-<td>Что включено + что исключено</td>
-<td>Страница / пункт</td>
-<td>Что включено + что исключено</td>
-<td>Страница / пункт</td>
-</tr>
-<tr>
-<td>Ответственность и материалы заказчика</td>
-<td>Обязанности подрядчика + входные данные клиента</td>
-<td>Страница / пункт</td>
-<td>Обязанности подрядчика + входные данные клиента</td>
-<td>Страница / пункт</td>
-<td>Обязанности подрядчика + входные данные клиента</td>
-<td>Страница / пункт</td>
-</tr>
-<tr>
-<td>Внешние зависимости и расходы</td>
-<td>Провайдеры + регулярные платежи</td>
-<td>Страница / пункт</td>
-<td>Провайдеры + регулярные платежи</td>
-<td>Страница / пункт</td>
-<td>Провайдеры + регулярные платежи</td>
-<td>Страница / пункт</td>
-</tr>
-<tr>
-<td>Аккаунты, права и контроль</td>
-<td>Аккаунты + admin + перенос</td>
-<td>Страница / пункт</td>
-<td>Аккаунты + admin + перенос</td>
-<td>Страница / пункт</td>
-<td>Аккаунты + admin + перенос</td>
-<td>Страница / пункт</td>
-</tr>
-<tr>
-<td>Приёмка и запуск</td>
-<td>Тесты + условие запуска</td>
-<td>Страница / пункт</td>
-<td>Тесты + условие запуска</td>
-<td>Страница / пункт</td>
-<td>Тесты + условие запуска</td>
-<td>Страница / пункт</td>
-</tr>
-<tr>
-<td>Поддержка</td>
-<td>Ошибки / правки / обслуживание</td>
-<td>Страница / пункт</td>
-<td>Ошибки / правки / обслуживание</td>
-<td>Страница / пункт</td>
-<td>Ошибки / правки / обслуживание</td>
-<td>Страница / пункт</td>
-</tr>
-<tr>
-<td>Нерешённые вопросы</td>
-<td>Открытые предположения / вопросы</td>
-<td>Страница / пункт</td>
-<td>Открытые предположения / вопросы</td>
-<td>Страница / пункт</td>
-<td>Открытые предположения / вопросы</td>
-<td>Страница / пункт</td>
-</tr></tbody></table></div><p>Для каждого существенного обещания укажите документ, раздел, страницу и актуальную версию. Ссылка на место в proposal, SOW, договоре или приложении полезнее отметки «обсуждали на созвоне».</p><section data-module="explicit-risk-summary"><h3>Итоговая оценка риска</h3><p>Цвет или текстовая метка используются только после проверки объёма, ответственности, материалов и решений заказчика, внешних зависимостей, доказательств приёмки и источника в документах.</p><ul>
+<section class="insight-v2-module" data-module="abc-comparison"><h2 id="section-13">10. Как сравнить несколько предложений</h2><p>Сравнивайте не количество обещаний, а закрытые и осознанно принятые риски.</p><div class="insight-v2-table-wrap p03-matrix p03-matrix--compare" data-p03-matrix="7"><table class="insight-v2-decision-table insight-v2-table--generic" role="table" aria-labelledby="p03-t7-caption"><caption id="p03-t7-caption">10. Как сравнить несколько предложений</caption>
+<thead role="rowgroup"><tr role="row"><th scope="col" role="columnheader" id="p03-t7-c0">Критерий</th><th scope="col" role="columnheader" id="p03-t7-c1">Предложение A</th><th scope="col" role="columnheader" id="p03-t7-c2">Источник A</th><th scope="col" role="columnheader" id="p03-t7-c3">Предложение B</th><th scope="col" role="columnheader" id="p03-t7-c4">Источник B</th><th scope="col" role="columnheader" id="p03-t7-c5">Предложение C</th><th scope="col" role="columnheader" id="p03-t7-c6">Источник C</th></tr></thead>
+<tbody role="rowgroup"><tr role="row"><th scope="row" role="rowheader" id="p03-t7-r1" headers="p03-t7-c0"><span class="p03-index" aria-hidden="true">01</span><span class="p03-cell-value">Бизнес-задача</span></th><td role="cell" headers="p03-t7-r1 p03-t7-c1"><span class="p03-cell-label" aria-hidden="true">Предложение A</span><span class="p03-cell-value">Аудитория / результат / следующий шаг</span></td><td role="cell" headers="p03-t7-r1 p03-t7-c2"><span class="p03-cell-label" aria-hidden="true">Источник A</span><span class="p03-cell-value">Страница / пункт</span></td><td role="cell" headers="p03-t7-r1 p03-t7-c3"><span class="p03-cell-label" aria-hidden="true">Предложение B</span><span class="p03-cell-value">Аудитория / результат / следующий шаг</span></td><td role="cell" headers="p03-t7-r1 p03-t7-c4"><span class="p03-cell-label" aria-hidden="true">Источник B</span><span class="p03-cell-value">Страница / пункт</span></td><td role="cell" headers="p03-t7-r1 p03-t7-c5"><span class="p03-cell-label" aria-hidden="true">Предложение C</span><span class="p03-cell-value">Аудитория / результат / следующий шаг</span></td><td role="cell" headers="p03-t7-r1 p03-t7-c6"><span class="p03-cell-label" aria-hidden="true">Источник C</span><span class="p03-cell-value">Страница / пункт</span></td></tr>
+<tr role="row"><th scope="row" role="rowheader" id="p03-t7-r2" headers="p03-t7-c0"><span class="p03-index" aria-hidden="true">02</span><span class="p03-cell-value">Результаты и исключения</span></th><td role="cell" headers="p03-t7-r2 p03-t7-c1"><span class="p03-cell-label" aria-hidden="true">Предложение A</span><span class="p03-cell-value">Что включено + что исключено</span></td><td role="cell" headers="p03-t7-r2 p03-t7-c2"><span class="p03-cell-label" aria-hidden="true">Источник A</span><span class="p03-cell-value">Страница / пункт</span></td><td role="cell" headers="p03-t7-r2 p03-t7-c3"><span class="p03-cell-label" aria-hidden="true">Предложение B</span><span class="p03-cell-value">Что включено + что исключено</span></td><td role="cell" headers="p03-t7-r2 p03-t7-c4"><span class="p03-cell-label" aria-hidden="true">Источник B</span><span class="p03-cell-value">Страница / пункт</span></td><td role="cell" headers="p03-t7-r2 p03-t7-c5"><span class="p03-cell-label" aria-hidden="true">Предложение C</span><span class="p03-cell-value">Что включено + что исключено</span></td><td role="cell" headers="p03-t7-r2 p03-t7-c6"><span class="p03-cell-label" aria-hidden="true">Источник C</span><span class="p03-cell-value">Страница / пункт</span></td></tr>
+<tr role="row"><th scope="row" role="rowheader" id="p03-t7-r3" headers="p03-t7-c0"><span class="p03-index" aria-hidden="true">03</span><span class="p03-cell-value">Ответственность и материалы заказчика</span></th><td role="cell" headers="p03-t7-r3 p03-t7-c1"><span class="p03-cell-label" aria-hidden="true">Предложение A</span><span class="p03-cell-value">Обязанности подрядчика + входные данные клиента</span></td><td role="cell" headers="p03-t7-r3 p03-t7-c2"><span class="p03-cell-label" aria-hidden="true">Источник A</span><span class="p03-cell-value">Страница / пункт</span></td><td role="cell" headers="p03-t7-r3 p03-t7-c3"><span class="p03-cell-label" aria-hidden="true">Предложение B</span><span class="p03-cell-value">Обязанности подрядчика + входные данные клиента</span></td><td role="cell" headers="p03-t7-r3 p03-t7-c4"><span class="p03-cell-label" aria-hidden="true">Источник B</span><span class="p03-cell-value">Страница / пункт</span></td><td role="cell" headers="p03-t7-r3 p03-t7-c5"><span class="p03-cell-label" aria-hidden="true">Предложение C</span><span class="p03-cell-value">Обязанности подрядчика + входные данные клиента</span></td><td role="cell" headers="p03-t7-r3 p03-t7-c6"><span class="p03-cell-label" aria-hidden="true">Источник C</span><span class="p03-cell-value">Страница / пункт</span></td></tr>
+<tr role="row"><th scope="row" role="rowheader" id="p03-t7-r4" headers="p03-t7-c0"><span class="p03-index" aria-hidden="true">04</span><span class="p03-cell-value">Внешние зависимости и расходы</span></th><td role="cell" headers="p03-t7-r4 p03-t7-c1"><span class="p03-cell-label" aria-hidden="true">Предложение A</span><span class="p03-cell-value">Провайдеры + регулярные платежи</span></td><td role="cell" headers="p03-t7-r4 p03-t7-c2"><span class="p03-cell-label" aria-hidden="true">Источник A</span><span class="p03-cell-value">Страница / пункт</span></td><td role="cell" headers="p03-t7-r4 p03-t7-c3"><span class="p03-cell-label" aria-hidden="true">Предложение B</span><span class="p03-cell-value">Провайдеры + регулярные платежи</span></td><td role="cell" headers="p03-t7-r4 p03-t7-c4"><span class="p03-cell-label" aria-hidden="true">Источник B</span><span class="p03-cell-value">Страница / пункт</span></td><td role="cell" headers="p03-t7-r4 p03-t7-c5"><span class="p03-cell-label" aria-hidden="true">Предложение C</span><span class="p03-cell-value">Провайдеры + регулярные платежи</span></td><td role="cell" headers="p03-t7-r4 p03-t7-c6"><span class="p03-cell-label" aria-hidden="true">Источник C</span><span class="p03-cell-value">Страница / пункт</span></td></tr>
+<tr role="row"><th scope="row" role="rowheader" id="p03-t7-r5" headers="p03-t7-c0"><span class="p03-index" aria-hidden="true">05</span><span class="p03-cell-value">Аккаунты, права и контроль</span></th><td role="cell" headers="p03-t7-r5 p03-t7-c1"><span class="p03-cell-label" aria-hidden="true">Предложение A</span><span class="p03-cell-value">Аккаунты + admin + перенос</span></td><td role="cell" headers="p03-t7-r5 p03-t7-c2"><span class="p03-cell-label" aria-hidden="true">Источник A</span><span class="p03-cell-value">Страница / пункт</span></td><td role="cell" headers="p03-t7-r5 p03-t7-c3"><span class="p03-cell-label" aria-hidden="true">Предложение B</span><span class="p03-cell-value">Аккаунты + admin + перенос</span></td><td role="cell" headers="p03-t7-r5 p03-t7-c4"><span class="p03-cell-label" aria-hidden="true">Источник B</span><span class="p03-cell-value">Страница / пункт</span></td><td role="cell" headers="p03-t7-r5 p03-t7-c5"><span class="p03-cell-label" aria-hidden="true">Предложение C</span><span class="p03-cell-value">Аккаунты + admin + перенос</span></td><td role="cell" headers="p03-t7-r5 p03-t7-c6"><span class="p03-cell-label" aria-hidden="true">Источник C</span><span class="p03-cell-value">Страница / пункт</span></td></tr>
+<tr role="row"><th scope="row" role="rowheader" id="p03-t7-r6" headers="p03-t7-c0"><span class="p03-index" aria-hidden="true">06</span><span class="p03-cell-value">Приёмка и запуск</span></th><td role="cell" headers="p03-t7-r6 p03-t7-c1"><span class="p03-cell-label" aria-hidden="true">Предложение A</span><span class="p03-cell-value">Тесты + условие запуска</span></td><td role="cell" headers="p03-t7-r6 p03-t7-c2"><span class="p03-cell-label" aria-hidden="true">Источник A</span><span class="p03-cell-value">Страница / пункт</span></td><td role="cell" headers="p03-t7-r6 p03-t7-c3"><span class="p03-cell-label" aria-hidden="true">Предложение B</span><span class="p03-cell-value">Тесты + условие запуска</span></td><td role="cell" headers="p03-t7-r6 p03-t7-c4"><span class="p03-cell-label" aria-hidden="true">Источник B</span><span class="p03-cell-value">Страница / пункт</span></td><td role="cell" headers="p03-t7-r6 p03-t7-c5"><span class="p03-cell-label" aria-hidden="true">Предложение C</span><span class="p03-cell-value">Тесты + условие запуска</span></td><td role="cell" headers="p03-t7-r6 p03-t7-c6"><span class="p03-cell-label" aria-hidden="true">Источник C</span><span class="p03-cell-value">Страница / пункт</span></td></tr>
+<tr role="row"><th scope="row" role="rowheader" id="p03-t7-r7" headers="p03-t7-c0"><span class="p03-index" aria-hidden="true">07</span><span class="p03-cell-value">Поддержка</span></th><td role="cell" headers="p03-t7-r7 p03-t7-c1"><span class="p03-cell-label" aria-hidden="true">Предложение A</span><span class="p03-cell-value">Ошибки / правки / обслуживание</span></td><td role="cell" headers="p03-t7-r7 p03-t7-c2"><span class="p03-cell-label" aria-hidden="true">Источник A</span><span class="p03-cell-value">Страница / пункт</span></td><td role="cell" headers="p03-t7-r7 p03-t7-c3"><span class="p03-cell-label" aria-hidden="true">Предложение B</span><span class="p03-cell-value">Ошибки / правки / обслуживание</span></td><td role="cell" headers="p03-t7-r7 p03-t7-c4"><span class="p03-cell-label" aria-hidden="true">Источник B</span><span class="p03-cell-value">Страница / пункт</span></td><td role="cell" headers="p03-t7-r7 p03-t7-c5"><span class="p03-cell-label" aria-hidden="true">Предложение C</span><span class="p03-cell-value">Ошибки / правки / обслуживание</span></td><td role="cell" headers="p03-t7-r7 p03-t7-c6"><span class="p03-cell-label" aria-hidden="true">Источник C</span><span class="p03-cell-value">Страница / пункт</span></td></tr>
+<tr role="row"><th scope="row" role="rowheader" id="p03-t7-r8" headers="p03-t7-c0"><span class="p03-index" aria-hidden="true">08</span><span class="p03-cell-value">Нерешённые вопросы</span></th><td role="cell" headers="p03-t7-r8 p03-t7-c1"><span class="p03-cell-label" aria-hidden="true">Предложение A</span><span class="p03-cell-value">Открытые предположения / вопросы</span></td><td role="cell" headers="p03-t7-r8 p03-t7-c2"><span class="p03-cell-label" aria-hidden="true">Источник A</span><span class="p03-cell-value">Страница / пункт</span></td><td role="cell" headers="p03-t7-r8 p03-t7-c3"><span class="p03-cell-label" aria-hidden="true">Предложение B</span><span class="p03-cell-value">Открытые предположения / вопросы</span></td><td role="cell" headers="p03-t7-r8 p03-t7-c4"><span class="p03-cell-label" aria-hidden="true">Источник B</span><span class="p03-cell-value">Страница / пункт</span></td><td role="cell" headers="p03-t7-r8 p03-t7-c5"><span class="p03-cell-label" aria-hidden="true">Предложение C</span><span class="p03-cell-value">Открытые предположения / вопросы</span></td><td role="cell" headers="p03-t7-r8 p03-t7-c6"><span class="p03-cell-label" aria-hidden="true">Источник C</span><span class="p03-cell-value">Страница / пункт</span></td></tr></tbody></table></div><p>Для каждого существенного обещания укажите документ, раздел, страницу и актуальную версию. Ссылка на место в proposal, SOW, договоре или приложении полезнее отметки «обсуждали на созвоне».</p><section data-module="explicit-risk-summary"><h3>Итоговая оценка риска</h3><p>Цвет или текстовая метка используются только после проверки объёма, ответственности, материалов и решений заказчика, внешних зависимостей, доказательств приёмки и источника в документах.</p><ul>
 <li><strong>ЗЕЛЁНЫЙ — ОПРЕДЕЛЕНО:</strong> условие ясно или пункт явно исключён.</li>
 <li><strong>ЖЁЛТЫЙ — НУЖНО УТОЧНИТЬ:</strong> остаётся вопрос, но риск можно оценить.</li>
 <li><strong>КРАСНЫЙ — СУЩЕСТВЕННЫЙ РИСК:</strong> вопрос остаётся нерешённым и может повлиять на стоимость, запуск, контроль или смену подрядчика.</li>
@@ -837,9 +622,6 @@ toc:
 <li>запуск и поддержку.</li>
 </ul>
 <p>Разбор помогает понять, что действительно включено, где это закреплено и какие вопросы остаются открытыми. Он не является юридическим заключением, не определяет юридическую силу конкретного договора и не гарантирует качество будущей работы подрядчика.</p>
-<p><strong>Разобрать предложение на сайт</strong></p>
+
 
     {% include insights/related-decisions.html insight_id=page.insight_id lang=page.lang %}
-<div class="insight-v2-article-cta">
-      <a href="/ru/contact/#project-intake" class="insight-v2-article-cta__action">Разобрать предложение на сайт</a>
-    </div>

@@ -1,0 +1,192 @@
+name: R4-C2 Article10 typography delta
+on:
+  push:
+    branches: [qa/insights-r4-c2-20261212]
+    paths: [.github/workflows/insights-r4-c2-article10.yml]
+permissions:
+  contents: write
+  checks: read
+jobs:
+  qa:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: e6414b1ac1191f06813d5d50c88109b5fb5eabd8
+          fetch-depth: 0
+      - name: Clean Jekyll builds and canonical validators
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = e6414b1ac1191f06813d5d50c88109b5fb5eabd8
+          export GEM_HOME="$(ruby -e 'puts Gem.user_dir')"
+          export PATH="$GEM_HOME/bin:$PATH"
+          gem install --user-install jekyll -v 4.3.4 --no-document
+          gem install --user-install webrick --no-document
+          python -m pip install beautifulsoup4 pyyaml pillow requests --quiet
+          git worktree add --detach /tmp/r4-baseline 5ff158eb3df69734a707b11e15dc0ce56aa433bc
+          git worktree add --detach /tmp/r4-compiled-baseline 0c4b7fbfd15d05f6d1cb830455f420ce57a9046e
+          python scripts/apply-social-preview-defaults.py --mode source --root .
+          jekyll build --source . --destination _site
+          python scripts/apply-social-preview-defaults.py --mode site --root _site
+          python scripts/apply-social-preview-defaults.py --mode check --root _site
+          node scripts/verify-proai-cube-integrity-r2.mjs
+          python scripts/validate-site-shell-r1.py --source-root . --site-root _site
+          python scripts/validate-insights-v2-r1.py --source-root . --site-root _site
+          mkdir -p /tmp/r4-evidence
+      - name: CSS-only delta and compiled parity
+        run: |
+          set -euo pipefail
+          python - <<'PY'
+          from pathlib import Path
+          import re,subprocess,hashlib,json
+          from bs4 import BeautifulSoup
+          base='5ff158eb3df69734a707b11e15dc0ce56aa433bc';head='e6414b1ac1191f06813d5d50c88109b5fb5eabd8'
+          routes=['/insights/why-service-business-websites-fail-to-convert-high-intent-visitors/','/ru/insights/arkhitektura-konversii-gde-sayt-teryaet-klienta-eshche-do-pervogo-kontakta/']
+          paths=[r[1:]+'index.html' for r in routes]
+          assert set(subprocess.check_output(['git','diff','--name-only',base,head],text=True).splitlines())==set(paths)
+          subprocess.run(['git','diff','--check',base,head],check=True)
+          a=Path('/tmp/r4-compiled-baseline');b=Path('_site')
+          def digest(p):return hashlib.sha256(p.read_bytes()).hexdigest()
+          def strip(s):
+           return re.sub(r'<style>\s*/\* R4-C1 / Article10 only:[\s\S]*?</style>','',s,count=1)
+          for p in paths:
+           old=(Path('/tmp/r4-baseline')/p).read_text();new=Path(p).read_text()
+           assert strip(old)==strip(new) and old!=new,p
+           oldhtml=(a/p).read_text();newhtml=(b/p).read_text()
+           assert strip(oldhtml)==strip(newhtml) and oldhtml!=newhtml,p
+           s=BeautifulSoup(newhtml,'html.parser')
+           assert len(s.select('.c10-matrix'))==2
+           assert [len(t.select('tbody tr')) for t in s.select('.c10-matrix')]==[6,5]
+           assert [len(t.select('thead th')) for t in s.select('.c10-matrix')]==[6,4]
+           assert len(s.select('.c10-chain li'))==6 and len(s.select('.c10-trace>div'))==4 and len(s.select('.c10-hypothesis'))==2
+           print('C2_CSS_ONLY',p)
+          pages={p.relative_to(a).as_posix() for p in a.rglob('*.html') if '.git' not in p.parts};assert pages=={p.relative_to(b).as_posix() for p in b.rglob('*.html')}
+          assert {p for p in pages if digest(a/p)!=digest(b/p)}==set(paths)
+          assets={p.relative_to(a).as_posix() for p in (a/'assets').rglob('*') if p.is_file()}
+          assert assets=={p.relative_to(b).as_posix() for p in (b/'assets').rglob('*') if p.is_file()}
+          assert all(digest(a/p)==digest(b/p) for p in assets)
+          assert digest(a/'sitemap.xml')==digest(b/'sitemap.xml')
+          print('C2_PARITY',len(pages)-2,'unrelated HTML',len(assets),'assets; Article10 compiled HTML outside page-local CSS identical')
+          Path('/tmp/r4-routes.json').write_text(json.dumps({'routes':routes}))
+          PY
+      - name: Targeted Chromium and WebKit typography and reflow
+        run: |
+          set -euo pipefail
+          npm install --prefix /tmp/r4pw --no-audit --no-fund --no-save playwright@1.56.1
+          npx --prefix /tmp/r4pw playwright install --with-deps chromium webkit
+          python -m http.server 8765 --bind 127.0.0.1 --directory _site >/tmp/r4-server.log 2>&1 &
+          cat >/tmp/r4-browser.cjs <<'JS'
+          const {chromium,webkit}=require('/tmp/r4pw/node_modules/playwright'),fs=require('fs');
+          const {routes}=require('/tmp/r4-routes.json'),live=!!process.env.PREVIEW_BASE,root=process.env.PREVIEW_BASE||'http://127.0.0.1:8765',out='/tmp/r4-evidence',prefix=live?'live':'local';
+          let checks=0,errors=[],results=[];const ck=(ok,l,d)=>{checks++;if(!ok)errors.push(l+' '+JSON.stringify(d));};
+          // Widths around both actual container breakpoints, mobile and text stress.
+          const sizes=live?[[1440,900,1],[1390,900,1],[390,844,1]]:[[1440,900,1],[1390,900,1],[1380,900,1],[1120,850,1],[1060,850,1],[390,844,1],[320,740,1],[1440,900,1.5],[390,844,2]];
+          async function test(browser,engine,route,lang,w,h,scale){
+           const c=await browser.newContext({viewport:{width:w,height:h},javaScriptEnabled:true,reducedMotion:'reduce'});
+           if(!live)await c.route('**/*',r=>r.request().url().startsWith(root+'/')?r.continue():r.abort());
+           const p=await c.newPage(),label=[prefix,engine,lang,w,scale].join('-');
+           try{
+            const res=await p.goto(root+route,{waitUntil:'load',timeout:60000});await p.evaluate(()=>document.fonts.ready);
+            ck(res?.status()===200,label+' HTTP',res?.status());
+            if(scale!==1)await p.evaluate(s=>document.documentElement.style.fontSize=s*100+'%',scale);
+            const d=await p.evaluate(()=>{
+             const rect=e=>{let r=e.getBoundingClientRect();return{x:r.x,w:r.width,right:r.right}};
+             const vw=document.documentElement.clientWidth,rootFont=parseFloat(getComputedStyle(document.documentElement).fontSize);
+             const tables=[...document.querySelectorAll('.c10-matrix')].map(e=>{
+              const t=e.querySelector('table'),head=t.tHead,wide=getComputedStyle(head).position!=='absolute',hs=[...head.rows[0].cells].map(rect),rows=[...t.tBodies[0].rows],bad=[],splits=[],fonts=[],wraps=[],owner=[];
+              const cells=[...(wide?[...head.rows[0].cells]:[]),...rows.flatMap(r=>[...r.cells])];
+              for(const c of cells){
+               const r=rect(c),cs=getComputedStyle(c);
+               if(r.x<-.5||r.right>vw+2||c.scrollWidth>c.clientWidth+2)bad.push({text:c.textContent.slice(0,80),w:r.w,scroll:c.scrollWidth,client:c.clientWidth});
+               fonts.push(parseFloat(cs.fontSize));wraps.push(cs.overflowWrap);
+               if(!wide)continue;
+               const node=c.querySelector('.c10-value')||c,walker=document.createTreeWalker(node,NodeFilter.SHOW_TEXT);
+               while(walker.nextNode()){let txt=walker.currentNode;for(const m of txt.textContent.matchAll(/[\p{L}\p{N}]+/gu)){let range=document.createRange();range.setStart(txt,m.index);range.setEnd(txt,m.index+m[0].length);let rr=[...range.getClientRects()];let lines=new Set(rr.map(x=>Math.round(x.top)));if(lines.size>1)splits.push({word:m[0],column:c.cellIndex+1,rects:rr.length});}}
+               if(e.dataset.c10Matrix==='1'&&c.cellIndex===4)owner.push({text:node.textContent,width:r.w,font:cs.fontSize});
+              }
+              const aligned=!wide||rows.every(row=>[...row.cells].every((c,i)=>Math.abs(rect(c).x-hs[i].x)<2&&Math.abs(rect(c).right-hs[i].right)<2));
+              return {n:e.dataset.c10Matrix,wide,width:e.clientWidth,box:rect(e),scroll:e.scrollWidth,cols:hs.map(q=>Math.round(q.w*10)/10),aligned,bad,splits,fonts:[...new Set(fonts)],wraps:[...new Set(wraps)],owner,labels:[...t.querySelectorAll('.c10-label')].every(x=>getComputedStyle(x).display!=='none')};
+             });
+             return {vw,doc:document.documentElement.scrollWidth,rootFont,tables};
+            });
+            ck(d.doc<=d.vw+2,label+' page overflow',d.doc);
+            ck(d.tables.length===2,label+' two matrices',d.tables.length);
+            for(const t of d.tables){
+             ck(t.box.x>=-1&&t.box.right<=d.vw+2&&t.scroll<=t.width+2&&t.bad.length===0,label+' matrix overflow '+t.n,t.bad);
+             ck(t.aligned,label+' column alignment '+t.n,t.cols);
+             ck(t.wide===(t.width+0.01>=(t.n==='1'?66:49)*d.rootFont),label+' responsive breakpoint '+t.n,t);
+             ck(t.fonts.every(x=>Math.abs(x-.9*d.rootFont)<.1),label+' unchanged font size '+t.n,t.fonts);
+             if(t.wide){ck(t.wraps.every(x=>x==='normal'),label+' normal wrapping '+t.n,t.wraps);ck(t.splits.length===0,label+' no arbitrary intra-word breaks '+t.n,t.splits);}
+             else{ck(t.labels,label+' stacked labels '+t.n,t.labels);}
+             if(w===1440&&scale===1)ck(t.wide,label+' desktop comparison '+t.n,t.width);
+             if(w<=390)ck(!t.wide,label+' mobile stacked '+t.n,t.width);
+            }
+            results.push({label,...d});console.log('C2_GEOMETRY',label,JSON.stringify(d));
+            if(scale===1&&[1440,1390,390].includes(w))for(const i of [1,2]){
+             const e=p.locator('[data-c10-matrix="'+i+'"]');
+             await e.screenshot({path:out+'/'+label+'-matrix'+i+'.png',animations:'disabled',timeout:45000,style:'[data-site-header],.insights-v2__skip{visibility:hidden!important}'});
+            }
+           }catch(e){ck(false,label+' exception',String(e));}finally{await c.close();}
+          }
+          (async()=>{await Promise.all([['chromium',chromium],['webkit',webkit]].map(async([name,b])=>{const browser=await b.launch();for(let j=0;j<routes.length;j++)for(const [w,h,scale] of sizes)await test(browser,name,routes[j],j?'ru':'en',w,h,scale);await browser.close();}));fs.writeFileSync(out+'/'+prefix+'-typography.json',JSON.stringify(results,null,2));console.log('C2_BROWSER_TOTAL',prefix,checks,'checks',errors.length,'failures');if(errors.length){console.error(errors.slice(0,50).join('\n'));process.exitCode=1;}})().catch(e=>{console.error(e);process.exitCode=1});
+          JS
+          node /tmp/r4-browser.cjs
+      - name: Publish immutable compiled only
+        run: |
+          set -euo pipefail
+          dest='agent/insights-r4-c2-compiled-20261212'
+          if git ls-remote --heads origin "refs/heads/$dest" | grep -q .; then echo 'Immutable branch exists; refusing overwrite'; exit 1; fi
+          tmp="$(mktemp -d)"
+          cp -a _site/. "$tmp/"
+          rm -f "$tmp/CNAME"
+          printf '/*\n  X-Robots-Tag: noindex, nofollow\n' > "$tmp/_headers"
+          touch "$tmp/.nojekyll"
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git checkout --orphan "$dest"
+          find . -mindepth 1 -maxdepth 1 ! -name .git -exec rm -rf -- {} +
+          cp -a "$tmp"/. .
+          git add -A
+          git commit -m 'preview: Insights R4-C2 compiled from e6414b1ac1191f06813d5d50c88109b5fb5eabd8'
+          git push origin "HEAD:refs/heads/$dest"
+          echo "C2_COMPILED_SHA=$(git rev-parse HEAD)"
+      - name: Verify deployed content both Article10 routes
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          python - <<'PY'
+          import os,subprocess,re,json,time,requests,concurrent.futures
+          from pathlib import Path
+          sha=subprocess.check_output(['git','rev-parse','HEAD'],text=True).strip()
+          base=None
+          for i in range(40):
+           p=subprocess.run(['gh','api',f'repos/{os.environ["GITHUB_REPOSITORY"]}/commits/{sha}/check-runs'],capture_output=True,text=True)
+           if p.returncode==0:
+            for c in json.loads(p.stdout).get('check_runs',[]):
+             if c['name']=='Cloudflare Pages' and c['conclusion']=='success':
+              m=re.search(r'https://[a-f0-9]{8}\.proaiexpert-github-io\.pages\.dev',c.get('output',{}).get('summary',''))
+              if m:base=m.group()
+           if base:break
+           time.sleep(10)
+          assert base,'immutable deployment unconfirmed'
+          print('C2_IMMUTABLE_BASE='+base)
+          with open(os.environ['GITHUB_ENV'],'a') as f:f.write('PREVIEW_BASE='+base+'\n')
+          routes=json.loads(Path('/tmp/r4-routes.json').read_text())['routes']
+          def verify(r):
+           res=requests.get(base+r,timeout=35)
+           assert res.status_code==200 and not res.history and 'noindex' in res.headers.get('X-Robots-Tag','').lower() and res.content==Path('.'+r+'index.html').read_bytes(),(r,res.status_code,res.headers.get('X-Robots-Tag'))
+           return r
+          with concurrent.futures.ThreadPoolExecutor(max_workers=6) as p:result=list(p.map(verify,routes))
+          print('C2_LIVE_EXACT',len(result),'of',len(routes),'HTTP200/noindex/exact bytes')
+          PY
+      - name: Actual immutable browser QA
+        run: node /tmp/r4-browser.cjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: r4-c2-article10-typography-evidence
+          path: /tmp/r4-evidence/
+          if-no-files-found: error
+          retention-days: 14

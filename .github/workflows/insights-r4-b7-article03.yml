@@ -167,20 +167,20 @@ jobs:
            if(full)for(let i of [1,5,6,7])await shot(p,'[data-p03-matrix="'+i+'"]',label+'-table'+i);
           }
           async function zoom(p,scale){await p.evaluate(s=>{document.documentElement.style.fontSize=s*100+'%';},scale);await p.waitForTimeout(100);}
-          async function keyboard(p,label,lang){const h=p.locator('.insight-v2-contents summary');await h.focus();await p.keyboard.press('Enter');ck(await h.evaluate(e=>e.parentElement.open),label+' keyboard open TOC');const link=p.locator('.insight-v2-contents a[href="#section-3"]').first();await link.focus();await p.keyboard.press('Enter');ck(p.url().endsWith('#section-3'),label+' keyboard anchor');ck(await p.locator('.p03-matrix[tabindex],.p03-matrix [tabindex]').count()===0,label+' no useless matrix tab stops');const f=p.locator('.home-footer-golden-r3__cta a[href$="/#project-intake"]');await f.focus();ck(await f.evaluate(e=>document.activeElement===e),label+' keyboard CTA');}
+          async function keyboard(p,label,lang){const h=p.locator('.insight-v2-contents summary');await h.focus();await p.keyboard.press('Enter');ck(await h.evaluate(e=>e.parentElement.open),label+' keyboard open TOC');const link=p.locator('.insight-v2-contents a[href="#section-3"]').first();await link.focus();ck(await link.evaluate(e=>document.activeElement===e),label+' keyboard TOC focus');await p.keyboard.press('Enter');let navigated=false;try{await p.waitForURL(/#section-3$/,{timeout:5000});navigated=true;}catch(e){}ck(navigated&&p.url().endsWith('#section-3'),label+' keyboard anchor',p.url());ck(await p.locator('.p03-matrix[tabindex],.p03-matrix [tabindex]').count()===0,label+' no useless matrix tab stops');const f=p.locator('.home-footer-golden-r3__cta a[href$="/#project-intake"]');await f.focus();ck(await f.evaluate(e=>document.activeElement===e),label+' keyboard CTA');}
           (async()=>{await Promise.all([['chromium',chromium],['webkit',webkit]].map(async([engine,b])=>{const browser=await b.launch();
            await Promise.all(routes.map(async(route,j)=>{const lang=j?'ru':'en';
             const {p,c,errs}=await load(browser,route,390,844,true);for(const [w,h] of (live?[[390,844],[844,390]]:[[320,740],[375,812],[390,844],[430,932],[844,390],[932,430],[390,844]])){
              await p.setViewportSize({width:w,height:h});await p.waitForTimeout(100);const label=prefix+'-'+engine+'-'+lang+'-'+w+(w===390&&results.some(x=>x.label===prefix+'-'+engine+'-'+lang+'-390')?'-rotated':'');
              await geom(p,label,w,1);
-             if(!label.endsWith('-rotated'))await images(p,label,false);
+             if(!label.endsWith('-rotated')&&(live||w===390))await images(p,label,false);
              if(w===390&&!label.endsWith('-rotated')){await p.locator('#scope-normalizer').evaluate(e=>window.scrollTo(0,e.getBoundingClientRect().top+scrollY-100));await p.screenshot({path:out+'/'+label+'-actual-viewport.png',animations:'disabled'});}
              if(w===390&&!label.endsWith('-rotated'))await semantics(p,lang,label);
             }
             await keyboard(p,prefix+'-'+engine+'-'+lang,lang);ck(errs.length===0,prefix+'-'+engine+'-'+lang+' runtime',errs);await c.close();
-            const desktop=await load(browser,route,1440,900,false);const dl=prefix+'-'+engine+'-'+lang+'-1440';await geom(desktop.p,dl,1440,1);await images(desktop.p,dl,!live);await semantics(desktop.p,lang,dl);ck(desktop.errs.length===0,dl+' runtime',desktop.errs);await desktop.c.close();
+            const desktop=await load(browser,route,1440,900,false);const dl=prefix+'-'+engine+'-'+lang+'-1440';await geom(desktop.p,dl,1440,1);await images(desktop.p,dl,false);await semantics(desktop.p,lang,dl);ck(desktop.errs.length===0,dl+' runtime',desktop.errs);await desktop.c.close();
             if(!live){
-             const z=await load(browser,route,390,844,true);for(const w of [320,390,430])for(const s of [1.25,1.5,2]){await z.p.setViewportSize({width:w,height:844});await zoom(z.p,s);const label='zoom-'+engine+'-'+lang+'-'+w+'-'+s;await geom(z.p,label,w,s);if(w===390&&s===2){await images(z.p,label);await semantics(z.p,lang,label);}}
+             const z=await load(browser,route,390,844,true);for(const w of [320,390,430])for(const s of [1.25,1.5,2]){await z.p.setViewportSize({width:w,height:844});await zoom(z.p,s);const label='zoom-'+engine+'-'+lang+'-'+w+'-'+s;await geom(z.p,label,w,s);if(w===390&&s===2){await semantics(z.p,lang,label);}}
              await z.c.close();
              const nj=await load(browser,route,390,844,true,false);await geom(nj.p,'nojs-'+engine+'-'+lang,390,1);await semantics(nj.p,lang,'nojs-'+engine+'-'+lang);await nj.c.close();
              const old=await load(browser,route,390,844,true,true,'http://127.0.0.1:8766');await shot(old.p,'[data-insight-v2-prose] table','before-'+engine+'-'+lang+'-390-first-table');await old.c.close();

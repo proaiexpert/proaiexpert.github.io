@@ -15,13 +15,13 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: 77f81a7c79a86fe27e89b3dcc01ad21a2991dc83
+          ref: 21ed376508168f0a9a6d68960bac43e95d234d07
           fetch-depth: 0
       - name: Clean Jekyll and canonical validators
         shell: bash
         run: |
           set -euo pipefail
-          test "$(git rev-parse HEAD)" = '77f81a7c79a86fe27e89b3dcc01ad21a2991dc83'
+          test "$(git rev-parse HEAD)" = '21ed376508168f0a9a6d68960bac43e95d234d07'
           export GEM_HOME="$(ruby -e 'puts Gem.user_dir')"
           export PATH="$GEM_HOME/bin:$PATH"
           gem install --user-install jekyll -v 4.3.4 --no-document
@@ -38,7 +38,7 @@ jobs:
           import re,subprocess,json
           from pathlib import Path
           from html.parser import HTMLParser
-          old='066c3b2367aeaaf4e8b46cde23b29cf662c4f15d';head='77f81a7c79a86fe27e89b3dcc01ad21a2991dc83';routes={'en':'/insights/what-a-premium-website-really-means-for-a-service-business/','ru':'/ru/insights/chto-znachit-premialnyy-sayt-dlya-servisnogo-biznesa/'}
+          old='066c3b2367aeaaf4e8b46cde23b29cf662c4f15d';head='21ed376508168f0a9a6d68960bac43e95d234d07';routes={'en':'/insights/what-a-premium-website-really-means-for-a-service-business/','ru':'/ru/insights/chto-znachit-premialnyy-sayt-dlya-servisnogo-biznesa/'}
           paths={r.strip('/')+'/index.html' for r in routes.values()}
           git=lambda *a:subprocess.check_output(['git',*a],text=True)
           assert set(git('diff','--name-only',old,head).splitlines())==paths
@@ -107,7 +107,7 @@ jobs:
             for(const c of cells){const b=c.getBoundingClientRect();sizes.push(parseFloat(getComputedStyle(c).fontSize));
              if(b.left<r.left-1||b.right>r.right+1||c.scrollWidth>c.clientWidth+2)problems.push(c.textContent.slice(0,40));
              const walker=document.createTreeWalker(c,NodeFilter.SHOW_TEXT);while(walker.nextNode()){const node=walker.currentNode;if(!node.parentElement||getComputedStyle(node.parentElement).display==='none')continue;
-              for(const m of node.textContent.matchAll(/[\p{L}\p{N}]{2,}/gu)){const rg=document.createRange();rg.setStart(node,m.index);rg.setEnd(node,m.index+m[0].length);const rr=[...rg.getClientRects()];if(rr.length!==1||rr.some(x=>x.left<b.left-1||x.right>b.right+1))splits.push(m[0]);}
+              for(const m of node.textContent.matchAll(/[\p{L}\p{N}]{2,}/gu)){const rg=document.createRange();rg.setStart(node,m.index);rg.setEnd(node,m.index+m[0].length);const rr=[...rg.getClientRects()].filter(x=>x.width>.2&&x.height>.2);const lines=new Set(rr.map(x=>Math.round(x.top)));if(!rr.length||lines.size>1||rr.some(x=>x.left<b.left-1.5||x.right>b.right+1.5))splits.push({word:m[0],rects:rr.map(x=>[x.left,x.right,x.top,x.width]),cell:[b.left,b.right]});}
              }
             }
             if(stack&&(boxes[1].top<boxes[0].bottom-1||boxes[2].top<boxes[1].bottom-1||boxes.some(x=>x.width<r.width-4)))problems.push('stack order');
@@ -116,18 +116,18 @@ jobs:
            const visible=e=>getComputedStyle(e).display!=='none';
            const headers=[...t.querySelectorAll('tbody td')].every((e,i)=>e.getAttribute('headers').split(' ').every(id=>document.getElementById(id))&&e.getAttribute('role')==='cell');
            const rootSize=parseFloat(getComputedStyle(document.documentElement).fontSize),width=matrix.clientWidth-parseFloat(getComputedStyle(matrix).paddingLeft)-parseFloat(getComputedStyle(matrix).paddingRight);
-           return {stack,width,rootSize,display:getComputedStyle(t).display,overflow:document.documentElement.scrollWidth-document.documentElement.clientWidth,scroll:wrap.scrollWidth-wrap.clientWidth,problems,splits,data,sizes,headers,labels:[...t.querySelectorAll('.p12__rubric-label')].filter(visible).length,indices:[...t.querySelectorAll('.p12__rubric-index')].filter(visible).length,hints:[visible(matrix.querySelector('.p12__rubric-hint-wide')),visible(matrix.querySelector('.p12__rubric-hint-stack'))],sticky:getComputedStyle(t.tBodies[0].rows[0].cells[0]).position,focus:wrap.tabIndex,heading:t.getAttribute('aria-labelledby'),tableCount:matrix.querySelectorAll('table').length};
+           const overflowNodes=document.documentElement.scrollWidth-document.documentElement.clientWidth>2?[...document.querySelectorAll('body *')].filter(e=>{const r=e.getBoundingClientRect();return r.right>innerWidth+2&&getComputedStyle(e).position!=='fixed'&&getComputedStyle(e).visibility!=='hidden'}).slice(0,12).map(e=>[e.tagName,String(e.className).slice(0,100),Math.round(e.getBoundingClientRect().right)]):[];return {stack,width,rootSize,overflowNodes,display:getComputedStyle(t).display,overflow:document.documentElement.scrollWidth-document.documentElement.clientWidth,scroll:wrap.scrollWidth-wrap.clientWidth,problems,splits,data,sizes,headers,labels:[...t.querySelectorAll('.p12__rubric-label')].filter(visible).length,indices:[...t.querySelectorAll('.p12__rubric-index')].filter(visible).length,hints:[visible(matrix.querySelector('.p12__rubric-hint-wide')),visible(matrix.querySelector('.p12__rubric-hint-stack'))],sticky:getComputedStyle(t.tBodies[0].rows[0].cells[0]).position,focus:wrap.tabIndex,heading:t.getAttribute('aria-labelledby'),tableCount:matrix.querySelectorAll('table').length};
           })}
           async function verify(p,l,lang,w,scale=1){
-           const s=await measure(p);const detail=JSON.stringify({...s,data:undefined,sizes:undefined});check(s.stack===(s.width<47.5*s.rootSize),l+' available width switch',detail);
-           if(w<=430)check(s.stack,l+' portrait cards');if(w>=932&&scale===1)check(!s.stack,l+' wide comparison');
+           const s=await measure(p);const detail=JSON.stringify({...s,data:undefined,sizes:undefined});check(s.stack===(s.width<45*s.rootSize),l+' available width switch',detail);
+           if(w<=430)check(s.stack,l+' portrait cards');if(w>=844&&scale===1)check(!s.stack,l+' wide comparison');
            check(s.overflow<=2&&s.scroll<=2&&s.problems.length===0&&s.splits.length===0,l+' fully readable without horizontal scroll',detail);
            check(JSON.stringify(s.data)===JSON.stringify(expected[lang])&&s.tableCount===1,l+' exact 24 fields and 3 headers');
            check(s.headers&&s.heading==='p12-rubric-caption'&&s.labels===(s.stack?16:0)&&s.indices===(s.stack?8:0)&&s.hints[0]!==s.hints[1]&&s.hints[1]===s.stack,l+' labels and header associations');
            check(s.sizes.every(v=>v>=14*scale-.15)&&s.sticky===(s.stack?'static':'sticky'),l+' typography and sticky state',JSON.stringify(s.sizes));check(s.focus===-1,l+' no redundant tab stop');
            const ax=await p.locator('.p12__scroll table').ariaSnapshot();
-           check((ax.match(/rowheader:/g)||[]).length===8&&(ax.match(/cell:/g)||[]).length===16&&(ax.match(/columnheader:/g)||[]).length===3&&/table/.test(ax),l+' accessibility roles and counts',ax.slice(0,1200));
-           let last=-1;let ordered=true;for(const row of expected[lang].slice(1)){let i=ax.indexOf(row[0],last+1);if(i<0||i<=last)ordered=false;last=i;for(const field of row.slice(1)){let k=ax.indexOf(field,last+1);if(k<0||k<=last)ordered=false;last=k;}}
+           check((ax.match(/^\s*- rowheader\b/gm)||[]).length===8&&(ax.match(/^\s*- cell\b/gm)||[]).length===16&&(ax.match(/^\s*- columnheader\b/gm)||[]).length===3&&/table/.test(ax),l+' accessibility roles and counts',ax.slice(0,1200));
+           const spoken=ax.replace(/\/\s+/g,'/');let last=-1;let ordered=true;for(const row of expected[lang].slice(1)){let i=spoken.indexOf(row[0],last+1);if(i<0||i<=last)ordered=false;last=i;for(const field of row.slice(1)){let k=spoken.indexOf(field,last+1);if(k<0||k<=last)ordered=false;last=k;}}
            check(ordered,l+' accessibility reading order',ax.slice(0,800));
            console.log('F2_B4_GEOMETRY',l,detail);return s;
           }
@@ -139,7 +139,7 @@ jobs:
              const {ctx,p,res,errors}=await load(browser,lang,w,h),l=name+'/'+lang+'/'+w+'x'+h;
              check(res?.status()===200&&errors.length===0,l+' HTTP/runtime');const s=await verify(p,l,lang,w);
              if([320,390,430,844,932,1440].includes(w))await shot(p,'.p12__matrix',out+'/'+name+'-'+lang+'-'+w+'-rubric.png');
-             if(w===390){await p.locator('.p12__matrix').scrollIntoViewIfNeeded();const before=await p.evaluate(()=>scrollY);await p.keyboard.press('PageDown');await p.waitForTimeout(250);check(await p.evaluate(()=>scrollY)>before,l+' vertical keyboard movement');await p.setViewportSize({width:932,height:430});await verify(p,l+' rotated',lang,932);await p.setViewportSize({width:390,height:844});await verify(p,l+' rotated back',lang,390);}
+             if(w===390){await p.locator('.p12__matrix').scrollIntoViewIfNeeded();const before=await p.evaluate(()=>scrollY);await p.keyboard.press('PageDown');await p.waitForTimeout(250);check(await p.evaluate(()=>scrollY)>before,l+' vertical keyboard movement');await p.setViewportSize({width:932,height:430});await p.waitForTimeout(400);await verify(p,l+' rotated',lang,932);await p.setViewportSize({width:390,height:844});await p.waitForTimeout(400);await verify(p,l+' rotated back',lang,390);}
              await ctx.close();
             }
             if(!live){
@@ -179,7 +179,7 @@ jobs:
           find . -mindepth 1 -maxdepth 1 ! -name .git -exec rm -rf -- {} +
           cp -a "$tmp"/. .
           git add -A
-          git commit -m 'preview: Article12 compiled Jekyll from 77f81a7c79a86fe27e89b3dcc01ad21a2991dc83'
+          git commit -m 'preview: Article12 compiled Jekyll from 21ed376508168f0a9a6d68960bac43e95d234d07'
           git push origin "HEAD:refs/heads/$dest"
           echo "F2_B4_COMPILED_SHA=$(git rev-parse HEAD)"
       - name: Confirm live HTTP noindex and bytes

@@ -126,7 +126,10 @@ jobs:
            check(s.headers&&s.heading==='p12-rubric-caption'&&s.labels===(s.stack?16:0)&&s.indices===(s.stack?8:0)&&s.hints[0]!==s.hints[1]&&s.hints[1]===s.stack,l+' labels and header associations');
            check(s.sizes.every(v=>v>=14*scale-.15)&&s.sticky===(s.stack?'static':'sticky'),l+' typography and sticky state',JSON.stringify(s.sizes));check(s.focus===-1,l+' no redundant tab stop');
            const ax=await p.locator('.p12__scroll table').ariaSnapshot();
-           check((ax.match(/^\s*- rowheader\b/gm)||[]).length===8&&(ax.match(/^\s*- cell\b/gm)||[]).length===16&&(ax.match(/^\s*- columnheader\b/gm)||[]).length===3&&/table/.test(ax),l+' accessibility roles and counts',ax.slice(0,1200));
+           const table=p.locator('.p12__scroll table');const roleCounts=await Promise.all(['rowheader','cell','columnheader'].map(role=>table.getByRole(role).count()));
+           const named=await Promise.all([...expected[lang].slice(1).map(row=>table.getByRole('rowheader',{name:row[0],exact:true}).count()),...expected[lang][0].map(name=>table.getByRole('columnheader',{name,exact:true}).count())]);
+           check(roleCounts.join(',')==='8,16,3'&&named.every(n=>n===1)&&/^- table "/m.test(ax),l+' accessibility roles and names',JSON.stringify({roleCounts,named,snapshotCounts:(ax.match(/^\s*- (?:rowheader|cell|columnheader)\b/gm)||[]).length}));
+           if(w===390&&scale===1&&!l.includes('rotated'))require('fs').writeFileSync(out+'/'+l.replaceAll('/','-')+'-ax.txt',ax);
            const spoken=ax.replace(/\/\s+/g,'/');let last=-1;let ordered=true;for(const row of expected[lang].slice(1)){let i=spoken.indexOf(row[0],last+1);if(i<0||i<=last)ordered=false;last=i;for(const field of row.slice(1)){let k=spoken.indexOf(field,last+1);if(k<0||k<=last)ordered=false;last=k;}}
            check(ordered,l+' accessibility reading order',ax.slice(0,800));
            console.log('F2_B4_GEOMETRY',l,detail);return s;
@@ -160,7 +163,7 @@ jobs:
         if: always()
         with:
           name: f2-b4-article12-local-evidence
-          path: /tmp/f2-b4-local/*.png
+          path: /tmp/f2-b4-local/*
           if-no-files-found: error
       - name: Publish immutable compiled only
         shell: bash
@@ -231,5 +234,5 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: f2-b4-article12-live-evidence
-          path: /tmp/f2-b4-live/*.png
+          path: /tmp/f2-b4-live/*
           if-no-files-found: error

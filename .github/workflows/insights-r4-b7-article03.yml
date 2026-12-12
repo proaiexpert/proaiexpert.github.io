@@ -13,12 +13,12 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: 5ae75276364d3fbadc24437b7fc1daf562405409
+          ref: 52849db7de2d181b6d3f9d5736f289633306538c
           fetch-depth: 0
       - name: Clean builds and canonical validators
         run: |
           set -euo pipefail
-          test "$(git rev-parse HEAD)" = 5ae75276364d3fbadc24437b7fc1daf562405409
+          test "$(git rev-parse HEAD)" = 52849db7de2d181b6d3f9d5736f289633306538c
           export GEM_HOME="$(ruby -e 'puts Gem.user_dir')"
           export PATH="$GEM_HOME/bin:$PATH"
           gem install --user-install jekyll -v 4.3.4 --no-document
@@ -39,8 +39,8 @@ jobs:
           import yaml
           paths=['insights/how-to-evaluate-a-website-proposal/index.html','ru/insights/kak-proverit-predlozhenie-na-sayt-v-ssha/index.html']
           before=Path('/tmp/r4-baseline/_site');after=Path('_site')
-          assert set(subprocess.check_output(['git','diff','--name-only','00a95834b7553100a2693d04940fa72284f7c3eb','5ae75276364d3fbadc24437b7fc1daf562405409'],text=True).splitlines())==set(paths)
-          subprocess.run(['git','diff','--check','00a95834b7553100a2693d04940fa72284f7c3eb','5ae75276364d3fbadc24437b7fc1daf562405409'],check=True)
+          assert set(subprocess.check_output(['git','diff','--name-only','00a95834b7553100a2693d04940fa72284f7c3eb','52849db7de2d181b6d3f9d5736f289633306538c'],text=True).splitlines())==set(paths)
+          subprocess.run(['git','diff','--check','00a95834b7553100a2693d04940fa72284f7c3eb','52849db7de2d181b6d3f9d5736f289633306538c'],check=True)
           def txt(x):return x.get_text(' ',strip=True)
           def body(p):return BeautifulSoup(p.read_text(),'html.parser')
           def oldrows(t):return [[txt(c) for c in row.find_all(['td','th'],recursive=False)] for row in t.select('tr')]
@@ -204,7 +204,7 @@ jobs:
           find . -mindepth 1 -maxdepth 1 ! -name .git -exec rm -rf -- {} +
           cp -a "$tmp"/. .
           git add -A
-          git commit -m 'preview: Insights R4-B7 compiled from 5ae75276364d3fbadc24437b7fc1daf562405409'
+          git commit -m 'preview: Insights R4-B7 compiled from 52849db7de2d181b6d3f9d5736f289633306538c'
           git push origin "HEAD:refs/heads/$dest"
           echo "B7_COMPILED_SHA=$(git rev-parse HEAD)"
       - name: Verify deployed content both Article03 routes

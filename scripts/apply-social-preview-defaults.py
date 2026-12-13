@@ -99,6 +99,21 @@ ARTICLE12_SOCIAL = {
 
 
 # Article 03 uses one approved language-neutral scope comparison OG in both locales.
+ARTICLE04_IMAGE = "https://proai-expert.com/assets/img/insights/article04-og.png"
+ARTICLE04_PNG = Path("assets/img/insights/article04-og.png")
+ARTICLE04_PNG_SHA256 = "deba848d5d12ed32e1fffc0f41fcf7bd48115fb6657a50c24d7c0b34962304de"
+ARTICLE04_SOCIAL = {
+    Path("insights/ai-ready-website-for-business/index.html"): (
+        ARTICLE04_IMAGE,
+        "A professional services website on a desktop monitor, with printed page layouts and a site architecture diagram on the desk.",
+    ),
+    Path("ru/insights/ai-ready-sayt-dlya-biznesa/index.html"): (
+        ARTICLE04_IMAGE,
+        "Сайт профессиональных услуг на мониторе, рядом — печатные макеты страниц и схема архитектуры сайта.",
+    ),
+}
+
+
 ARTICLE11_IMAGE = "https://proai-expert.com/assets/img/insights/article11-og.png"
 ARTICLE11_PNG = Path("assets/img/insights/article11-og.png")
 ARTICLE11_PNG_SHA256 = "47ceb6a6ba60fbb80e08db86536711802c8254a5f578a40a821b19b79f275483"
@@ -231,6 +246,7 @@ def validate_assets(root: Path) -> None:
     check_png(root / ARTICLE03_PNG, ARTICLE03_PNG_SHA256)
     check_png(root / ARTICLE10_PNG, ARTICLE10_PNG_SHA256)
     check_png(root / ARTICLE11_PNG, ARTICLE11_PNG_SHA256)
+    check_png(root / ARTICLE04_PNG, ARTICLE04_PNG_SHA256)
 
 
 def is_ru_page(rel: Path, text: str) -> bool:
@@ -253,6 +269,8 @@ def is_ru_page(rel: Path, text: str) -> bool:
 
 def social_values(rel: Path, is_ru: bool) -> tuple[str, str]:
     # Use exact approved per-article routes; all other pages retain global defaults.
+    if rel in ARTICLE04_SOCIAL:
+        return ARTICLE04_SOCIAL[rel]
     if rel in ARTICLE11_SOCIAL:
         return ARTICLE11_SOCIAL[rel]
     if rel in ARTICLE10_SOCIAL:

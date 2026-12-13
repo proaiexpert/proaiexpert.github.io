@@ -10,12 +10,16 @@
     {%- assign art_path = asset.path -%}{%- break -%}
   {%- endif -%}
 {%- endfor -%}
-{%- if art_item.artwork.hero and art_source.content contains art_item.artwork.hero -%}{%- assign art_path = art_item.artwork.hero -%}{%- endif -%}
+{%- if art_item.artwork.hero -%}{%- assign explicit_art = site.static_files | where: 'path', art_item.artwork.hero | first -%}{%- if explicit_art -%}{%- assign art_path = explicit_art.path -%}{%- endif -%}{%- endif -%}
 {%- if art_path != '' -%}
   {%- assign marker = 'src="' | append: art_path | append: '"' -%}
   {%- assign after_src = art_source.content | split: marker | last | split: '>' | first -%}
   {%- if after_src contains 'alt="' -%}{%- assign art_alt = after_src | split: 'alt="' | last | split: '"' | first -%}{%- endif -%}
-  <figure class="art"><img src="{{ art_path | escape }}" width="{{ art_item.artwork.width | default: 1672 }}" height="{{ art_item.artwork.height | default: 941 }}" alt="{{ art_alt | escape }}" decoding="async" {% if include.priority %}fetchpriority="high"{% else %}loading="lazy"{% endif %}></figure>
+  {%- assign stem = art_path | split: '/' | last | remove: '.webp' -%}
+  {%- assign widths = '320,640,960,1280' | split: ',' -%}
+  {%- capture candidates -%}{%- for w in widths -%}{%- assign variant = '/assets/img/insights/hub-r5/' | append: stem | append: '-' | append: w | append: '.webp' -%}{%- assign exists = site.static_files | where: 'path', variant | first -%}{%- if exists -%}{{ variant }} {{ w }}w, {% endif -%}{%- endfor -%}{{ art_path }} {{ art_item.artwork.width | default: 1672 }}w{%- endcapture -%}
+  {%- capture sizes -%}{% case include.role %}{% when 'lead' %}(max-width: 760px) calc(100vw - 40px), (max-width: 1020px) 53vw, (min-width: 1600px) 810px, 52vw{% when 'support' %}(max-width: 360px) calc(100vw - 32px), (max-width: 760px) 40vw, (max-width: 1020px) 30vw, 230px{% else %}(max-width: 360px) calc(100vw - 32px), (max-width: 900px) 42vw, 240px{% endcase %}{%- endcapture -%}
+  <figure class="art"><img srcset="{{ candidates | strip | escape }}" sizes="{{ sizes | strip | escape }}" src="{{ art_path | escape }}" width="{{ art_item.artwork.width | default: 1672 }}" height="{{ art_item.artwork.height | default: 941 }}" alt="{{ art_alt | escape }}" decoding="async" {% if include.priority %}fetchpriority="high"{% else %}loading="lazy"{% endif %}></figure>
 {%- else -%}
   <figure class="art pending" aria-hidden="true"><span class="slot"><strong>{{ art_number }}</strong>{% if lang == 'ru' %}Обложка в разработке{% else %}Artwork in development{% endif %}</span></figure>
 {%- endif -%}

@@ -87,7 +87,7 @@ jobs:
           def deploy(sha):
            a=api(f'repos/{repo}/commits/{sha}/check-runs')
            b=api(f'repos/{repo}/actions/runs?head_sha={sha}&per_page=30')
-           checks=[dict(name=x.get('name'),conclusion=x.get('conclusion'),completed_at=x.get('completed_at'),summary=(x.get('output') or {}).get('summary','')[:1000]) for x in (a or {}).get('check_runs',[]) if 'cloudflare' in x.get('name','').lower() or 'deploy' in x.get('name','').lower()]
+           checks=[dict(name=x.get('name'),conclusion=x.get('conclusion'),completed_at=x.get('completed_at'),summary=((x.get('output') or {}).get('summary') or '')[:1000]) for x in (a or {}).get('check_runs',[]) if 'cloudflare' in x.get('name','').lower() or 'deploy' in x.get('name','').lower()]
            runs=[dict(id=x.get('id'),name=x.get('name'),conclusion=x.get('conclusion'),event=x.get('event'),branch=x.get('head_branch'),created_at=x.get('created_at'),updated_at=x.get('updated_at'),url=x.get('html_url')) for x in (b or {}).get('workflow_runs',[]) if x.get('head_branch')=='main']
            return {'sha':sha,'checks':checks,'main_runs':runs,'api_available':a is not None and b is not None}
           sm={u.findtext('{*}loc'):u.findtext('{*}lastmod') for u in ET.parse('sitemap.xml').getroot()}

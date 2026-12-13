@@ -1,4 +1,4 @@
-name: Insights Hub R5 C4 preview and QA
+name: Insights Hub R5 C6 comparative preview and QA
 on:
   push:
     branches: [qa/insights-hub-r5-c4]
@@ -15,14 +15,53 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     env:
-      SOURCE_SHA: d48613b98673e99f59781bba9327499a224f73c7
+      SOURCE_SHA: 29b1f89813e81099b457211522d5783cb545a46d
       BASE_SHA: 6cedb8a5420db94f39d564c4e84c0b2af4d07706
       COMPILED_BRANCH: agent/insights-hub-r5-c4-compiled
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: d48613b98673e99f59781bba9327499a224f73c7
+          ref: 29b1f89813e81099b457211522d5783cb545a46d
           fetch-depth: 0
+      - name: Generate and commit Hub-only responsive art
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$SOURCE_SHA"
+          python -m pip install pillow --quiet
+          mkdir -p /tmp/c4-evidence
+          python - <<'PY'
+          from pathlib import Path
+          from PIL import Image
+          import hashlib,json
+          root=Path('assets/img/insights'); dest=root/'hub-r5'; dest.mkdir(exist_ok=True)
+          originals=sorted(p for p in root.glob('article*-hero*.webp') if p.is_file())
+          assert len(originals)==9, originals
+          manifest=[]
+          for p in originals:
+            raw=p.read_bytes(); sha=hashlib.sha256(raw).hexdigest()
+            with Image.open(p) as im:
+              im.load(); w,h=im.size
+              for width in [320,640,960,1280]:
+                if width>=w: continue
+                target=dest/(p.stem+'-'+str(width)+'.webp')
+                resized=im.convert('RGB').resize((width,round(h*width/w)),Image.Resampling.LANCZOS)
+                resized.save(target,'WEBP',quality=85,method=6)
+                with Image.open(target) as check: check.load(); assert check.width==width
+                manifest.append(dict(original=str(p),original_sha256=sha,original_bytes=len(raw),variant=str(target),width=width,height=resized.height,bytes=target.stat().st_size,sha256=hashlib.sha256(target.read_bytes()).hexdigest()))
+            assert hashlib.sha256(p.read_bytes()).hexdigest()==sha
+          Path('/tmp/c4-evidence/artwork.json').write_text(json.dumps(manifest,indent=2))
+          print('C6_DERIVATIVES',len(manifest),sum(x['bytes'] for x in manifest))
+          PY
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add assets/img/insights/hub-r5/
+          if ! git diff --cached --quiet; then
+            test "$(git ls-remote origin refs/heads/agent/insights-hub-r5-c4-live-preview | cut -f1)" = "$SOURCE_SHA"
+            git commit -m 'perf(insights): add C6 responsive derivatives of nine approved covers'
+            git push origin HEAD:refs/heads/agent/insights-hub-r5-c4-live-preview
+          fi
+          echo "SOURCE_SHA=$(git rev-parse HEAD)" >> "$GITHUB_ENV"
+          echo "C6_SOURCE_SHA=$(git rev-parse HEAD)"
       - name: Build exact Jekyll source and validate
         run: |
           set -euo pipefail
@@ -49,7 +88,7 @@ jobs:
           reg=yaml.safe_load(Path('_data/insights.yml').read_text())
           routes=['/insights/','/ru/insights/']
           delta=subprocess.check_output(['git','diff','--name-only',os.environ['BASE_SHA'],os.environ['SOURCE_SHA']],text=True).splitlines()
-          assert all(p in ['insights/index.html','ru/insights/index.html','_layouts/insights-hub-r5.html','_data/insights_hub_r5.yml','assets/css/insights-hub-r5.css'] or p.startswith('_includes/insights/hub-r5-') for p in delta),delta
+          assert all(p in ['insights/index.html','ru/insights/index.html','_layouts/insights-hub-r5.html','_data/insights_hub_r5.yml','assets/css/insights-hub-r5.css'] or p.startswith('_includes/insights/hub-r5-') or p.startswith('assets/img/insights/hub-r5/') for p in delta),delta
           def h(p):return hashlib.sha256(p.read_bytes()).hexdigest()
           before={p.relative_to(old).as_posix() for p in old.rglob('*.html')}
           after={p.relative_to(root).as_posix() for p in root.rglob('*.html')}
@@ -58,12 +97,14 @@ jobs:
           assert set(changed)=={'insights/index.html','ru/insights/index.html'},changed
           assets=[p.relative_to(old) for p in (old/'assets').rglob('*') if p.is_file()]
           assert all(h(old/p)==h(root/p) for p in assets)
+          added={p.relative_to(root).as_posix() for p in (root/'assets').rglob('*') if p.is_file()}-{p.as_posix() for p in assets}
+          assert added=={'assets/css/insights-hub-r5.css'}|{p.relative_to(root).as_posix() for p in (root/'assets/img/insights/hub-r5').glob('*.webp')},added
           assert h(old/'sitemap.xml')==h(root/'sitemap.xml')
           result=[]
           for lang,route in zip(['en','ru'],routes):
             p=root/route.strip('/')/'index.html'; raw=p.read_text()
             s=BeautifulSoup(raw,'html5lib')
-            assert s.html['lang']==lang and s.select_one('#atlas[data-hub-revision="C4-R1"]')
+            assert s.html['lang']==lang and s.select_one('#atlas[data-hub-revision="C6-R1"]')
             assert len(s.select('#atlas h1'))==1
             for sel in ['link[rel="canonical"]','meta[property="og:image"]','meta[property="og:image:width"]','meta[property="og:image:height"]','meta[property="og:image:alt"]','meta[name="twitter:image"]','link[href*="insights-hub-r5.css"]']:
               tags=s.select(sel); assert len(tags)==1 and tags[0].find_parent('head'),(lang,sel,len(tags))
@@ -93,7 +134,10 @@ jobs:
               if im:
                 art+=1; ip=root/im['src'].lstrip('/')
                 with Image.open(ip) as image:image.load();assert image.size==(1672,941)
-            assert art>=9,(lang,art)
+            assert art==9,(lang,art)
+            assert all(im.get('srcset') and im.get('sizes') and '320w' in im['srcset'] for im in s.select('#atlas img'))
+            assert len(s.select('#paths details'))==4 and len(s.select('#paths li a'))==14
+            assert all(a['href'] in [x[lang]['route'] for x in reg] for a in s.select('#paths li a'))
             schema=[json.loads(x.string) for x in s.select('script[type="application/ld+json"]') if x.string]
             assert any(x.get('@type')=='CollectionPage' and x['mainEntity']['numberOfItems']==len(reg) for x in schema)
             result.append(dict(lang=lang,records=len(records),artwork=art,slots=len(records)-art))
@@ -123,7 +167,7 @@ jobs:
           cp -a "$tmp"/. .
           git add -A
           if ! git diff --cached --quiet; then
-            git commit -m "preview: Decision Atlas C4 compiled from $SOURCE_SHA"
+            git commit -m "preview: Decision Atlas C6 compiled from $SOURCE_SHA"
             git push origin "HEAD:refs/heads/$COMPILED_BRANCH"
           fi
           echo "C4_COMPILED_SHA=$(git rev-parse HEAD)"
@@ -169,44 +213,87 @@ jobs:
           Path('/tmp/c4-evidence/deployment.json').write_text(json.dumps(data,indent=2))
           with open(os.environ['GITHUB_ENV'],'a') as f:f.write('PREVIEW_BASE='+base+'\n')
           PY
-      - name: Actual deployed Chromium and WebKit QA
+      - name: Actual C4 versus C6 deployed browser QA
         run: |
           set -euo pipefail
           npm install --prefix /tmp/c4pw --no-audit --no-fund --no-save playwright@1.56.1
           npx --prefix /tmp/c4pw playwright install --with-deps chromium webkit
-          cat >/tmp/c4-browser.cjs <<'JS'
+          cat >/tmp/c6-browser.cjs <<'JS'
           const {chromium,webkit}=require('/tmp/c4pw/node_modules/playwright'),fs=require('fs');
-          const root=process.env.PREVIEW_BASE,out='/tmp/c4-evidence',results=[],failures=[];
-          async function scenario(b,engine,lang,w,h,mode){
-            const label=[engine,lang,w,mode].join('-'),ctx=await b.newContext({viewport:{width:w,height:h},reducedMotion:'reduce',javaScriptEnabled:mode!=='nojs'});
-            const p=await ctx.newPage(),errors=[],network=[];p.on('pageerror',e=>errors.push(String(e)));p.on('requestfailed',r=>network.push({url:r.url(),error:r.failure()?.errorText}));p.on('response',r=>{if(r.status()>=400)network.push({url:r.url(),status:r.status()})});
-            try{
-              const route=lang==='ru'?'/ru/insights/':'/insights/';const res=await p.goto(root+route,{waitUntil:'load',timeout:60000});await p.evaluate(()=>document.fonts.ready);
-              if(mode==='text200')await p.evaluate(()=>{const nodes=[...document.querySelectorAll('#atlas *')],sizes=nodes.map(e=>parseFloat(getComputedStyle(e).fontSize));nodes.forEach((e,i)=>e.style.fontSize=sizes[i]*2+'px')});
-              const imgs=await p.locator('#atlas img').all();for(const im of imgs){await im.scrollIntoViewIfNeeded();await im.evaluate(e=>e.decode())}
-              await p.evaluate(()=>scrollTo(0,0));await p.waitForTimeout(100);
-              const d=await p.evaluate(()=>({vw:document.documentElement.clientWidth,doc:document.documentElement.scrollWidth,main:document.querySelector('#atlas').scrollWidth,records:document.querySelectorAll('#catalog .record').length,art:document.querySelectorAll('#catalog .art img').length,slots:document.querySelectorAll('#catalog .art').length,broken:[...document.querySelectorAll('#atlas a[href^="#"]')].filter(a=>!document.getElementById(a.hash.slice(1))).map(a=>a.hash),head:[...document.querySelectorAll('link[rel="stylesheet"],meta[property^="og:"]')].every(e=>e.parentElement===document.head),badImages:[...document.querySelectorAll('#atlas img')].filter(e=>!e.complete||!e.naturalWidth).map(e=>e.src),overflow:[...document.querySelectorAll('#atlas .record,#atlas .support,#atlas .mast-main,#atlas .category')].filter(e=>e.scrollWidth>e.clientWidth+2).map(e=>e.className)}));
-              if(res.status()!==200||d.doc>d.vw+2||d.main>d.vw+2||d.records!==13||d.art<9||d.slots!==13||d.broken.length||!d.head||d.badImages.length||d.overflow.length)failures.push({label,d});
-              if(mode==='normal'&&(w===1440||w===390)){
-                await p.screenshot({path:out+'/'+label+'-full.png',fullPage:true,animations:'disabled'});
-                for(const sel of ['#featured','#catalog']){await p.locator(sel).scrollIntoViewIfNeeded();await p.locator(sel).screenshot({path:out+'/'+label+'-'+sel.slice(1)+'.png',animations:'disabled'})}
-              }
-              if(mode==='normal'&&w===390){
-                await p.evaluate(()=>scrollTo(0,0));await p.keyboard.press('Tab');const skip=await p.locator('.atlas-skip').evaluate(e=>document.activeElement===e&&getComputedStyle(e).outlineStyle!=='none');if(!skip)failures.push({label,skip});
-                await p.keyboard.press('Enter');if(!p.url().endsWith('#atlas'))failures.push({label,skipActivation:p.url()});
-                const locale=p.locator('.site-header__locale');const href=await locale.getAttribute('href');if(href!==(lang==='ru'?'/insights/':'/ru/insights/'))failures.push({label,locale:href});
-                await p.goto(root+href);if(!p.url().startsWith(root+href)||!await p.locator('#atlas').count())failures.push({label,localeNavigation:p.url()});
-              }
-              const ownNetwork=network.filter(x=>x.url.startsWith(root)&&x.error!=='net::ERR_ABORTED');if(errors.length||ownNetwork.length)failures.push({label,errors,ownNetwork});
-              results.push({label,...d,errors,network});console.log('C4_BROWSER',label,JSON.stringify(d));
-            }catch(e){failures.push({label,error:String(e)})}finally{await ctx.close()}
+          const root=process.env.PREVIEW_BASE,out='/tmp/c4-evidence',results=[],failures=[],baseline='https://18673f5a.proaiexpert-github-io.pages.dev';
+          const route=l=>l==='ru'?'/ru/insights/':'/insights/';
+          const ck=(v,label,data)=>{if(!v)failures.push({label,data})};
+          async function scenario(b,engine,lang,w,h,mode,version='c6',dpr=1){
+           const host=version==='c4'?baseline:root,label=[version,engine,lang,w,mode,dpr].join('-'),ctx=await b.newContext({viewport:{width:w,height:h},deviceScaleFactor:dpr,reducedMotion:'reduce',javaScriptEnabled:mode!=='nojs'});
+           const p=await ctx.newPage(),errors=[],network=[],imageResponses=[],pending=[];p.on('pageerror',e=>errors.push(String(e)));p.on('requestfailed',r=>network.push({url:r.url(),error:r.failure()?.errorText}));p.on('response',r=>{if(r.status()>=400)network.push({url:r.url(),status:r.status()});if(r.url().includes('/assets/img/insights/')&&r.request().resourceType()==='image')pending.push(r.body().then(buf=>imageResponses.push({url:r.url(),bytes:buf.length})).catch(()=>{}))});
+           try{
+           const res=await p.goto(host+route(lang),{waitUntil:'load',timeout:60000});await p.evaluate(()=>document.fonts.ready);await p.waitForTimeout(300);
+           const timing=()=>p.evaluate(()=>performance.getEntriesByType('resource').filter(e=>e.name.includes('/assets/img/insights/')).map(e=>({url:e.name,transfer:e.transferSize,encoded:e.encodedBodySize,start:e.startTime,end:e.responseEnd})));
+           const initial=await timing();await Promise.all(pending.slice());const initialBodies=imageResponses.slice();
+           const leadState=await p.locator('.feature-lead img').evaluate(e=>({src:e.currentSrc,complete:e.complete,priority:e.fetchPriority,loading:e.loading,renderWidth:e.getBoundingClientRect().width}));
+           if(mode==='text200')await p.evaluate(()=>{const n=[...document.querySelectorAll('#atlas *')],sz=n.map(e=>parseFloat(getComputedStyle(e).fontSize));n.forEach((e,i)=>e.style.fontSize=sz[i]*2+'px')});
+           const geom=()=>p.evaluate(()=>{const box=s=>{const e=document.querySelector(s);if(!e)return null;const r=e.getBoundingClientRect();return {y:r.top+scrollY,h:r.height,w:r.width,bottom:r.bottom+scrollY}};return {full:document.documentElement.scrollHeight,main:box('#atlas'),lead:box('.feature-lead h3'),firstLink:box('.feature-lead h3 a'),catalog:box('#catalog'),sections:Object.fromEntries(['.mast','#featured','.edition','#topics','#paths','#catalog','.end-note'].map(s=>[s,box(s)])),font:getComputedStyle(document.querySelector('#atlas')).fontFamily,inter:document.fonts.check('14px Inter'),loadedFonts:[...document.fonts].filter(f=>f.status==='loaded').map(f=>f.family)}});
+           const geometry=await geom();
+           const imgs=await p.locator('#atlas img').all();for(const im of imgs){await im.scrollIntoViewIfNeeded();await im.evaluate(e=>e.decode())}await Promise.all(pending.slice());const full=await timing();
+           await p.evaluate(()=>scrollTo(0,0));await p.waitForTimeout(80);
+           const d=await p.evaluate(()=>({vw:document.documentElement.clientWidth,doc:document.documentElement.scrollWidth,main:document.querySelector('#atlas').scrollWidth,records:document.querySelectorAll('#catalog .record').length,art:document.querySelectorAll('#catalog .art img').length,slots:document.querySelectorAll('#catalog .art').length,broken:[...document.querySelectorAll('#atlas a[href^="#"]')].filter(a=>!document.getElementById(a.hash.slice(1))).map(a=>a.hash),head:[...document.querySelectorAll('link[rel="stylesheet"],meta[property^="og:"]')].every(e=>e.parentElement===document.head),badImages:[...document.querySelectorAll('#atlas img')].filter(e=>!e.complete||!e.naturalWidth).map(e=>e.src),overflow:[...document.querySelectorAll('#atlas .record,#atlas .support,#atlas .mast-main,#atlas .category')].filter(e=>e.scrollWidth>e.clientWidth+2).map(e=>e.className),images:[...document.querySelectorAll('#atlas img')].map(e=>({src:e.currentSrc,renderWidth:e.getBoundingClientRect().width,naturalWidth:e.naturalWidth,srcset:e.srcset,sizes:e.sizes}))}));
+           if(version==='c6')ck(res.status()===200&&d.doc<=d.vw+2&&d.main<=d.vw+2&&d.records===13&&d.art===9&&d.slots===13&&!d.broken.length&&d.head&&!d.badImages.length&&!d.overflow.length&&d.images.every(i=>i.srcset&&i.sizes),label,d);
+           if(mode==='normal'&&dpr===1&&w!==1920){
+            await p.screenshot({path:out+'/'+label+'-full.png',fullPage:true,animations:'disabled'});
+            await p.screenshot({path:out+'/'+label+'-first.png',animations:'disabled'});
+            for(const [sel,name] of [['#featured','featured'],['#topics','transition'],['#paths','paths'],['#catalog','catalog'],['.end-note','footer-transition']]){
+             await p.locator(sel).scrollIntoViewIfNeeded();if(sel==='#topics'||sel==='.end-note'){await p.evaluate(s=>{const e=document.querySelector(s);scrollTo(0,Math.max(0,e.getBoundingClientRect().top+scrollY-110))},sel);await p.screenshot({path:out+'/'+label+'-'+name+'.png',animations:'disabled'})}else await p.locator(sel).screenshot({path:out+'/'+label+'-'+name+'.png',animations:'disabled'});
+            }
+           }
+           let focus=[];
+           if(version==='c6'&&mode==='normal'&&w===390&&dpr===1){
+            await p.goto(host+route(lang),{waitUntil:'load'});await p.keyboard.press('Tab');ck(await p.locator('.atlas-skip').evaluate(e=>document.activeElement===e&&getComputedStyle(e).outlineStyle!=='none'),label+' skip',null);await p.keyboard.press('Enter');ck(p.url().endsWith('#atlas'),label+' skip activation',p.url());
+            for(const sel of ['.quick a','#topics .topic','#paths summary','#catalog .record h4 a']){
+             const e=p.locator(sel).first();await e.focus();await e.scrollIntoViewIfNeeded();const info=await e.evaluate(el=>{const rgb=x=>x.match(/[\d.]+/g).slice(0,3).map(Number),lum=c=>rgb(c).map(x=>x/255).map(x=>x<=.04045?x/12.92:((x+.055)/1.055)**2.4).reduce((v,x,i)=>v+x*[.2126,.7152,.0722][i],0);let bg=el;while(bg&&['rgba(0, 0, 0, 0)','transparent'].includes(getComputedStyle(bg).backgroundColor))bg=bg.parentElement;const cs=getComputedStyle(el),a=lum(cs.outlineColor),b=lum(getComputedStyle(bg).backgroundColor),r=el.getBoundingClientRect();return {outline:cs.outlineColor,background:getComputedStyle(bg).backgroundColor,ratio:(Math.max(a,b)+.05)/(Math.min(a,b)+.05),visible:cs.outlineStyle!=='none'&&parseFloat(cs.outlineWidth)>=2,focused:document.activeElement===el,width:r.width,height:r.height}});focus.push({selector:sel,...info});ck(info.ratio>=3&&info.visible&&info.focused&&info.height>=44,label+' focus '+sel,info);
+            }
+            for(const path of await p.locator('#paths details').all()){const summary=path.locator('summary');await summary.focus();await p.keyboard.press('Enter');ck(await path.evaluate(e=>e.open),label+' disclosure keyboard',null);for(const a of await path.locator('li a').all())ck(await a.getAttribute('href')&&!(await a.getAttribute('href')).startsWith('#'),label+' direct path',await a.getAttribute('href'));await summary.focus();await p.keyboard.press('Enter')}
+            const href=await p.locator('.site-header__locale').getAttribute('href');ck(href===route(lang==='ru'?'en':'ru'),label+' locale',href);await p.goto(host+href);ck(await p.locator('#atlas[data-hub-revision="C6-R1"]').count()===1,label+' language navigation',p.url());
+           }
+           const own=network.filter(x=>x.url.startsWith(host)&&!String(x.error).includes('ABORT'));if(version==='c6')ck(!errors.length&&!own.length,label+' network',{errors,own});
+           const sum=(a,k)=>a.reduce((v,x)=>v+(x[k]||0),0);const report={label,version,engine,lang,w,h,dpr,mode,geometry,leadState,initial:{requests:initial.length,transfer:sum(initial,'transfer'),encoded:sum(initial,'encoded'),body:sum(initialBodies,'bytes'),resources:initial},full:{requests:full.length,transfer:sum(full,'transfer'),encoded:sum(full,'encoded'),body:sum(imageResponses,'bytes'),resources:full},focus,...d,errors,network};results.push(report);
+           console.log('C6_GEOMETRY',label,JSON.stringify({full:geometry.full,main:geometry.main?.h,lead:geometry.lead?.y,firstLink:geometry.firstLink?.y,catalog:geometry.catalog?.y,initial:report.initial.transfer,fullBytes:report.full.transfer,initialBody:report.initial.body,fullBody:report.full.body,font:geometry.loadedFonts,focus:focus.map(x=>x.ratio),doc:d.doc,viewport:d.vw}));
+           }catch(e){failures.push({label,error:String(e)})}finally{await ctx.close()}
           }
-          (async()=>{await Promise.all([['chromium',chromium],['webkit',webkit]].map(async([name,engine])=>{const b=await engine.launch();for(const lang of ['en','ru']){for(const [w,h] of [[1920,1080],[1440,900],[768,1024],[390,844],[320,740],[844,390]])await scenario(b,name,lang,w,h,'normal');for(const w of [390,320])await scenario(b,name,lang,w,844,'text200');await scenario(b,name,lang,320,740,'nojs')}await b.close()}));fs.writeFileSync(out+'/browser.json',JSON.stringify({results,failures},null,2));console.log('C4_BROWSER_TOTAL',results.length,'scenarios',failures.length,'failures');if(failures.length){console.error(JSON.stringify(failures));process.exitCode=1}})().catch(e=>{console.error(e);process.exitCode=1});
+          (async()=>{await Promise.all([['chromium',chromium],['webkit',webkit]].map(async([name,engine])=>{const b=await engine.launch();for(const lang of ['en','ru']){for(const version of ['c4','c6']){for(const [w,h] of [[1920,1080],[1440,900],[768,1024],[390,844],[320,740],[844,390]])await scenario(b,name,lang,w,h,'normal',version);await scenario(b,name,lang,390,844,'normal',version,2)}for(const w of [390,320])await scenario(b,name,lang,w,844,'text200');await scenario(b,name,lang,320,740,'nojs')}await b.close()}));fs.writeFileSync(out+'/browser.json',JSON.stringify({results,failures},null,2));console.log('C6_BROWSER_TOTAL',results.filter(x=>x.version==='c6'&&x.dpr===1).length,'regression scenarios',results.length,'total',failures.length,'failures');if(failures.length){console.error(JSON.stringify(failures));process.exitCode=1}})().catch(e=>{console.error(e);process.exitCode=1});
+          
           JS
-          node /tmp/c4-browser.cjs
+          node /tmp/c6-browser.cjs
+      - name: Compare deployed links and prepare review board
+        if: always()
+        run: |
+          python - <<'PY'
+          import json,requests,concurrent.futures
+          from pathlib import Path
+          from bs4 import BeautifulSoup
+          from PIL import Image, ImageDraw
+          out=Path('/tmp/c4-evidence')
+          if not (out/'deployment.json').exists(): raise SystemExit(1)
+          base=json.loads((out/'deployment.json').read_text())['immutable']
+          links=set()
+          for route in ['/insights/','/ru/insights/']:
+            s=BeautifulSoup(requests.get(base+route,timeout=30).text,'html.parser')
+            links.update(a['href'] for a in s.select('#atlas .record h4 a,#paths li a,.end-note a'))
+          def check(route):
+            r=requests.get(base+route,timeout=30);return dict(route=route,status=r.status_code,final=r.url)
+          with concurrent.futures.ThreadPoolExecutor(max_workers=8) as pool: rows=list(pool.map(check,sorted(links)))
+          (out/'links.json').write_text(json.dumps(rows,indent=2));assert all(x['status']==200 and x['final'].startswith(base) for x in rows),rows
+          for engine in ['chromium','webkit']:
+            for lang in ['en','ru']:
+              for w in [1440,390,320,768,844]:
+                paths=[out/f'{v}-{engine}-{lang}-{w}-normal-1-first.png' for v in ['c4','c6']]
+                if not all(p.exists() for p in paths):continue
+                im=[Image.open(p).convert('RGB') for p in paths];scale=min(1,700/im[0].width);im=[x.resize((round(x.width*scale),round(x.height*scale))) for x in im]
+                board=Image.new('RGB',(im[0].width+im[1].width+24,max(x.height for x in im)+36),'#252e32');d=ImageDraw.Draw(board);d.text((8,10),'C4 baseline',fill='white');d.text((im[0].width+24,10),'C6 controlled hybrid',fill='white');board.paste(im[0],(0,36));board.paste(im[1],(im[0].width+24,36));board.save(out/f'compare-{engine}-{lang}-{w}.jpg',quality=88)
+          print('C6_LIVE_LINKS',len(rows),'PASS')
+          PY
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: insights-hub-r5-c4-evidence
+          name: insights-hub-r5-c6-evidence
           path: /tmp/c4-evidence/
           if-no-files-found: warn

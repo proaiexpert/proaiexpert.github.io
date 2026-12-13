@@ -1,0 +1,196 @@
+name: R4-D1 Article11 editorial QA
+on:
+  push:
+    branches: [qa/insights-r4-d1-20261212]
+    paths: [.github/workflows/insights-r4-d1-article11.yml]
+permissions:
+  contents: write
+  checks: read
+jobs:
+  qa:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: d5d29278c7caeec3a7f8dda940ea9c015c3eb048
+          fetch-depth: 0
+      - name: Clean Jekyll builds and canonical validators
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = d5d29278c7caeec3a7f8dda940ea9c015c3eb048
+          export GEM_HOME="$(ruby -e 'puts Gem.user_dir')"
+          export PATH="$GEM_HOME/bin:$PATH"
+          gem install --user-install jekyll -v 4.3.4 --no-document
+          gem install --user-install webrick --no-document
+          python -m pip install beautifulsoup4 pyyaml pillow requests --quiet
+          git worktree add --detach /tmp/r4-baseline 0d11c7304cd758a4e2afc5b6991ec8332b31d25c
+          for d in /tmp/r4-baseline "$PWD"; do
+           (cd "$d"; python scripts/apply-social-preview-defaults.py --mode source --root .; jekyll build --source . --destination _site; python scripts/apply-social-preview-defaults.py --mode site --root _site; python scripts/apply-social-preview-defaults.py --mode check --root _site)
+          done
+          node scripts/verify-proai-cube-integrity-r2.mjs
+          python scripts/validate-site-shell-r1.py --source-root . --site-root _site
+          python scripts/validate-insights-v2-r1.py --source-root . --site-root _site
+          mkdir -p /tmp/r4-evidence
+      - name: Exact source and compiled preservation
+        run: |
+          set -euo pipefail
+          python - <<'PY'
+          import re,subprocess,json,hashlib
+          from pathlib import Path
+          from bs4 import BeautifulSoup
+          base='0d11c7304cd758a4e2afc5b6991ec8332b31d25c';head='d5d29278c7caeec3a7f8dda940ea9c015c3eb048'
+          routes=['/insights/how-much-does-a-business-website-cost-in-2026-a-strategic-budget-view/','/ru/insights/ekonomika-proekta-pochemu-otsenka-po-stranitsam-oshibochna/']
+          paths=[r[1:]+'index.html' for r in routes]
+          assert set(subprocess.check_output(['git','diff','--name-only',base,head],text=True).splitlines())==set(paths)
+          subprocess.run(['git','diff','--check',base,head],check=True)
+          a=Path('/tmp/r4-baseline');b=Path('.');old=a/'_site';new=b/'_site'
+          def h(p):return hashlib.sha256(p.read_bytes()).hexdigest()
+          def tables(s,after):
+           rows=[]
+           for t in s.select('table.insight-v2-decision-table'):
+            cells=[]
+            for row in t.select('tr'):
+             cells.append([((c.select_one('.d11-value') or c).decode_contents() if after else c.decode_contents()) for c in row.find_all(['th','td'],recursive=False)])
+            rows.append((t.caption.get_text(),cells))
+           return rows
+          for p in paths:
+           x=(a/p).read_text();y=(b/p).read_text();assert x.split('<style>')[0]==y.split('<style>')[0]
+           s0=BeautifulSoup(x,'html.parser');s1=BeautifulSoup(y,'html.parser')
+           assert tables(s0,False)==tables(s1,True)
+           assert [len(t.select('tbody th,tbody td')) for t in s1.select('table')]==[60,40]
+           assert [len(t.select('thead th')) for t in s1.select('table')]==[6,5]
+           assert set(t['id'] for t in s0.select('[id]'))<=set(t['id'] for t in s1.select('[id]'))
+           assert s0.select_one('.pr11__faq').decode()==s1.select_one('.pr11__faq').decode()
+           assert s0.select_one('.pr11__work').decode()==s1.select_one('.pr11__work').decode()
+           assert s0.select_one('.pr11__cards').decode()==s1.select_one('.pr11__cards').decode()
+           assert {t['href'] for t in s0.select('a[href]') if t['href'].startswith(('/','#'))}<={t['href'] for t in s1.select('a[href]')}
+           c0=BeautifulSoup((old/p).read_text(),'html.parser');c1=BeautifulSoup((new/p).read_text(),'html.parser')
+           assert c0.head.decode()==c1.head.decode(),(p,'head drift')
+           assert c0.select_one('.home-footer-golden-r3__cta').decode()==c1.select_one('.home-footer-golden-r3__cta').decode()
+           assert tables(c0,False)==tables(c1,True)
+           for id in ['d11-investment-architecture','d11-scope-comparison','d11-cost-lifecycle']:assert len(c1.select('#'+id))==1
+           assert len(c1.select('.d11-architecture li'))==7 and len(c1.select('.d11-case-panel'))==2 and len(c1.select('.d11-lifecycle dt'))==7
+           for t in c1.select('.d11-matrix table'):
+            assert t.get('role')=='table'
+            for c in t.select('tbody td,tbody th'):
+             assert c.get('headers') and all(c1.find(id=i) for i in c['headers'])
+           for link in c1.select('[data-insight-v2-prose] a[href]'):
+            url=link['href'];path,_,anchor=url.partition('#')
+            if path.startswith('/') and not path.startswith('//'):
+             f=new/path.lstrip('/')/'index.html' if path.endswith('/') else new/path.lstrip('/')
+             assert f.is_file(),url
+             if anchor:assert BeautifulSoup(f.read_text(),'html.parser').find(id=anchor),url
+            elif not path and anchor:assert c1.find(id=anchor),url
+           print('D1_ARTICLE',p,'100 body cells, 11 headers, 2 captions exact; frontmatter, tier content, FAQ, cases, internal link destinations, head, footer and anchors preserved')
+          pages={p.relative_to(old).as_posix() for p in old.rglob('*.html')};assert pages=={p.relative_to(new).as_posix() for p in new.rglob('*.html')}
+          assert {p for p in pages if h(old/p)!=h(new/p)}==set(paths)
+          assets={p.relative_to(old).as_posix() for p in (old/'assets').rglob('*') if p.is_file()};assert assets=={p.relative_to(new).as_posix() for p in (new/'assets').rglob('*') if p.is_file()}
+          assert all(h(old/p)==h(new/p) for p in assets)
+          assert h(old/'sitemap.xml')==h(new/'sitemap.xml')
+          print('D1_PARITY',len(pages)-2,'unrelated HTML',len(assets),'assets unchanged')
+          Path('/tmp/r4-routes.json').write_text(json.dumps({'routes':routes}))
+          PY
+      - name: Targeted actual browser editorial QA
+        run: |
+          set -euo pipefail
+          npm install --prefix /tmp/r4pw --no-audit --no-fund --no-save playwright@1.56.1
+          npx --prefix /tmp/r4pw playwright install --with-deps chromium webkit
+          python -m http.server 8765 --bind 127.0.0.1 --directory _site >/tmp/r4-server.log 2>&1 &
+          cat >/tmp/r4-browser.cjs <<'JS'
+          const {chromium,webkit}=require('/tmp/r4pw/node_modules/playwright'),fs=require('fs');
+          const {routes}=require('/tmp/r4-routes.json'),live=!!process.env.PREVIEW_BASE,root=process.env.PREVIEW_BASE||'http://127.0.0.1:8765',out='/tmp/r4-evidence',prefix=live?'live':'local';
+          let checks=0,errors=[],results=[];const ck=(ok,l,d)=>{checks++;if(!ok)errors.push(l+' '+JSON.stringify(d));};
+          const sizes=[[320,740,1],[390,844,1],[430,932,1],[844,390,1],[1440,900,1],...(!live?[[390,844,1.5],[320,740,2],[1440,900,2]]:[])];
+          async function test(browser,engine,route,lang,w,h,scale,js=true){
+           const c=await browser.newContext({viewport:{width:w,height:h},javaScriptEnabled:js,reducedMotion:'reduce',hasTouch:w<981});
+           if(!live)await c.route('**/*',r=>r.request().url().startsWith(root+'/')?r.continue():r.abort());
+           const p=await c.newPage(),label=[prefix,engine,lang,w,scale,js?'js':'nojs'].join('-');
+           try{
+            const res=await p.goto(root+route,{waitUntil:'load',timeout:60000});await p.evaluate(()=>document.fonts.ready);
+            ck(res?.status()===200,label+' HTTP',res?.status());
+            if(scale!==1)await p.evaluate(s=>document.documentElement.style.fontSize=s*100+'%',scale);
+            const d=await p.evaluate(()=>{
+             const rect=e=>{let r=e.getBoundingClientRect();return{x:r.x,y:r.y,w:r.width,h:r.height,right:r.right}};
+             const vw=document.documentElement.clientWidth,rf=parseFloat(getComputedStyle(document.documentElement).fontSize);
+             const selectors=['#pricing-tiers','#d11-investment-architecture','#d11-scope-comparison','#d11-cost-lifecycle','.d11-matrix[data-d11="1"]','.d11-matrix[data-d11="2"]'];
+             const modules=selectors.map(sel=>{const e=document.querySelector(sel),box=rect(e),bad=[];for(const el of e.querySelectorAll('th,td,article,section,li,dt,dd,p,.pr11__price,.pr11__note,.d11-label,.d11-value')){const q=rect(el);if(q.w>0&&(q.right>vw+2||q.x<-.5||el.scrollWidth>el.clientWidth+2))bad.push({text:el.textContent.slice(0,100),w:q.w,scroll:el.scrollWidth,client:el.clientWidth});}return{sel,box,bad,scroll:e.scrollWidth,client:e.clientWidth}});
+             const tables=[...document.querySelectorAll('.d11-matrix')].map(e=>{const t=e.querySelector('table'),wide=getComputedStyle(t.tHead).position!=='absolute',heads=[...t.tHead.rows[0].cells].map(rect),rows=[...t.tBodies[0].rows],aligned=!wide||rows.every(row=>[...row.cells].every((c,i)=>Math.abs(rect(c).x-heads[i].x)<2&&Math.abs(rect(c).right-heads[i].right)<2)),labels=[...t.querySelectorAll('.d11-label')].every(q=>getComputedStyle(q).display!=='none');return{n:e.dataset.d11,wide,width:e.clientWidth,aligned,labels,rows:rows.length,cells:t.querySelectorAll('tbody th,tbody td').length,fonts:[...new Set([...t.querySelectorAll('tbody th,tbody td')].map(q=>parseFloat(getComputedStyle(q).fontSize)))],headers: [...t.querySelectorAll('tbody th,tbody td')].every(c=>c.getAttribute('headers').split(' ').every(id=>document.getElementById(id)))}});
+             const prices=[...document.querySelectorAll('.pr11__card')].map(e=>({title:e.querySelector('h3').textContent,price:e.querySelector('.pr11__price').textContent,y:rect(e).y}));
+             return {vw,doc:document.documentElement.scrollWidth,rf,modules,tables,prices,footer:document.querySelectorAll('.home-footer-golden-r3__cta').length};
+            });
+            ck(d.doc<=d.vw+2,label+' page overflow',d.doc);
+            ck(d.modules.length===6,label+' modules',d.modules.length);
+            for(const m of d.modules)ck(m.box.x>=-1&&m.box.right<=d.vw+2&&m.scroll<=m.client+2&&m.bad.length===0,label+' module geometry '+m.sel,m);
+            ck(d.prices.length===3&&d.prices[0].title==='Essential'&&d.prices[1].title==='Business'&&d.prices[0].y<=d.prices[1].y&&d.prices[1].y<=d.prices[2].y,label+' tier order',d.prices);
+            ck(d.prices[0].price==='$700–$2,000'&&d.prices[1].price==='$2,000–$5,000'&&d.prices[2].price.includes('$5,000'),label+' protected prices',d.prices);
+            for(const t of d.tables){ck(t.aligned&&t.headers&&t.cells===(t.n==='1'?60:40),label+' table semantic alignment '+t.n,t);ck(t.fonts.every(f=>Math.abs(f-d.rf)<.1),label+' table font '+t.n,t.fonts);if(w<=430||scale>1)ck(!t.wide&&t.labels,label+' responsive labels '+t.n,t);if(w===1440&&scale===1)ck(t.wide,label+' desktop comparison '+t.n,t);}
+            ck(d.footer===1,label+' Golden Footer',d.footer);
+            if(js&&!live&&scale===1&&w===390){
+             const target=p.locator('.pr11__jump a[href="#pricing-tiers"]');await target.focus();ck(await target.evaluate(e=>document.activeElement===e),label+' keyboard focus',null);await p.keyboard.press('Enter');ck(new URL(p.url()).hash==='#pricing-tiers',label+' keyboard activation',p.url());const footer=p.locator('.home-footer-golden-r3__cta a').first();await footer.focus();ck(await footer.evaluate(e=>document.activeElement===e),label+' footer keyboard',null);
+            }
+            results.push({label,...d});console.log('D1_GEOMETRY',label,JSON.stringify(d));
+            if(scale===1&&js&&[390,844,1440].includes(w)){await p.evaluate(()=>window.scrollTo(0,0));await p.screenshot({path:out+'/'+label+'-top.png',animations:'disabled'});for(const m of d.modules)await p.locator(m.sel).screenshot({path:out+'/'+label+'-'+m.sel.replace(/[^a-z0-9-]/gi,'')+'.png',animations:'disabled',timeout:45000,style:'[data-site-header]{visibility:hidden!important}'});}
+           }catch(e){ck(false,label+' exception',String(e));}finally{await c.close();}
+          }
+          (async()=>{await Promise.all([['chromium',chromium],['webkit',webkit]].map(async([name,b])=>{const browser=await b.launch();for(let j=0;j<routes.length;j++){for(const [w,h,s] of sizes)await test(browser,name,routes[j],j?'ru':'en',w,h,s);if(!live)await test(browser,name,routes[j],j?'ru':'en',390,844,1,false);}await browser.close();}));fs.writeFileSync(out+'/'+prefix+'-geometry.json',JSON.stringify(results,null,2));console.log('D1_BROWSER_TOTAL',prefix,checks,'checks',errors.length,'failures');if(errors.length){console.error(errors.slice(0,60).join('\n'));process.exitCode=1;}})().catch(e=>{console.error(e);process.exitCode=1});
+          JS
+          node /tmp/r4-browser.cjs
+      - name: Publish immutable compiled only
+        run: |
+          set -euo pipefail
+          dest='agent/insights-r4-d1-compiled-20261212'
+          if git ls-remote --heads origin "refs/heads/$dest" | grep -q .; then echo 'Immutable branch exists; refusing overwrite'; exit 1; fi
+          tmp="$(mktemp -d)"
+          cp -a _site/. "$tmp/"
+          rm -f "$tmp/CNAME"
+          printf '/*\n  X-Robots-Tag: noindex, nofollow\n' > "$tmp/_headers"
+          touch "$tmp/.nojekyll"
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git checkout --orphan "$dest"
+          find . -mindepth 1 -maxdepth 1 ! -name .git -exec rm -rf -- {} +
+          cp -a "$tmp"/. .
+          git add -A
+          git commit -m 'preview: Insights R4-D1 compiled from d5d29278c7caeec3a7f8dda940ea9c015c3eb048'
+          git push origin "HEAD:refs/heads/$dest"
+          echo "D1_COMPILED_SHA=$(git rev-parse HEAD)"
+      - name: Verify deployed content both Article11 routes
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          python - <<'PY'
+          import os,subprocess,re,json,time,requests,concurrent.futures
+          from pathlib import Path
+          sha=subprocess.check_output(['git','rev-parse','HEAD'],text=True).strip()
+          base=None
+          for i in range(40):
+           p=subprocess.run(['gh','api',f'repos/{os.environ["GITHUB_REPOSITORY"]}/commits/{sha}/check-runs'],capture_output=True,text=True)
+           if p.returncode==0:
+            for c in json.loads(p.stdout).get('check_runs',[]):
+             if c['name']=='Cloudflare Pages' and c['conclusion']=='success':
+              m=re.search(r'https://[a-f0-9]{8}\.proaiexpert-github-io\.pages\.dev',c.get('output',{}).get('summary',''))
+              if m:base=m.group()
+           if base:break
+           time.sleep(10)
+          assert base,'immutable deployment unconfirmed'
+          print('D1_IMMUTABLE_BASE='+base)
+          with open(os.environ['GITHUB_ENV'],'a') as f:f.write('PREVIEW_BASE='+base+'\n')
+          routes=json.loads(Path('/tmp/r4-routes.json').read_text())['routes']
+          def verify(r):
+           res=requests.get(base+r,timeout=35)
+           assert res.status_code==200 and not res.history and 'noindex' in res.headers.get('X-Robots-Tag','').lower() and res.content==Path('.'+r+'index.html').read_bytes(),(r,res.status_code,res.headers.get('X-Robots-Tag'))
+           return r
+          with concurrent.futures.ThreadPoolExecutor(max_workers=6) as p:result=list(p.map(verify,routes))
+          print('D1_LIVE_EXACT',len(result),'of',len(routes),'HTTP200/noindex/exact bytes')
+          PY
+      - name: Actual immutable browser QA
+        run: node /tmp/r4-browser.cjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: r4-d1-typography-evidence
+          path: /tmp/r4-evidence/
+          if-no-files-found: error
+          retention-days: 14

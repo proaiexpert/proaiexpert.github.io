@@ -1,0 +1,37 @@
+name: R4-D1 Article10 production smoke
+on:
+  push:
+    branches: [qa/insights-r4-d1-20261212]
+    paths: [.github/workflows/insights-r4-d1-smoke.yml]
+permissions:
+  contents: read
+jobs:
+  smoke:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 0d11c7304cd758a4e2afc5b6991ec8332b31d25c
+      - run: |
+          python -m pip install requests beautifulsoup4 --quiet
+          python - <<'PY'
+          import requests,hashlib,json
+          from bs4 import BeautifulSoup
+          root='https://proai-expert.com'
+          routes=['/insights/why-service-business-websites-fail-to-convert-high-intent-visitors/','/ru/insights/arkhitektura-konversii-gde-sayt-teryaet-klienta-eshche-do-pervogo-kontakta/']
+          assets={'/assets/img/insights/article10-hero.webp':'524026a8968cffe7702995fe99ca6acdf8dbbee9bc593bcc7835d73e3d79f50a','/assets/img/insights/article10-og.png':'62b1291895397f8f84d7619ebe07b964a2e523b19bfe789ec5dd4ff669a6ae1a'}
+          for route in routes:
+           q=requests.get(root+route,timeout=30,headers={'Cache-Control':'no-cache'});s=BeautifulSoup(q.content,'html.parser')
+           assert q.status_code==200 and q.url==root+route
+           assert s.select_one('link[rel=canonical]')['href']==root+route
+           assert not any('noindex' in v.lower() for v in [q.headers.get('X-Robots-Tag','')]+[t.get('content','') for t in s.find_all('meta',attrs={'name':'robots'})])
+           assert s.select_one('meta[property="article:modified_time"]')['content']=='2026-12-12'
+           assert s.select_one('.c10-hero img')['src']==list(assets)[0]
+           assert s.select_one('meta[property="og:image"]')['content']==root+list(assets)[1]
+           assert all(s.select_one('#'+i) for i in ['conversion-evidence-chain','invisible-lead-loss','two-competing-diagnoses'])
+           a=[x for t in s.select('script[type="application/ld+json"]') for x in json.loads(t.string).get('@graph',[]) if x.get('@type')=='Article'];assert len(a)==1 and a[0]['dateModified']=='2026-12-12'
+           print('D1_PROD_HTML',route,q.status_code,'canonical/indexable/date/current modules')
+          for p,h in assets.items():
+           q=requests.get(root+p,timeout=30);actual=hashlib.sha256(q.content).hexdigest();assert q.status_code==200 and actual==h,(p,q.status_code,actual)
+           print('D1_PROD_ASSET',p,q.status_code,actual)
+          PY

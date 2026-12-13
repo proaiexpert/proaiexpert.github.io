@@ -1,0 +1,100 @@
+name: A3-B1 exact route provenance supplement
+on:
+  push:
+    branches: [qa/insights-a3-b1-audit-20261213]
+    paths: [.github/workflows/insights-a3-b1-provenance.yml]
+permissions:
+  contents: read
+  checks: read
+  actions: read
+jobs:
+  provenance:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 6cedb8a5420db94f39d564c4e84c0b2af4d07706
+          fetch-depth: 0
+      - name: Inspect historical source identity and sitemap on exact path
+        run: |
+          set -euo pipefail
+          python -m pip install beautifulsoup4 pyyaml --quiet
+          mkdir -p /tmp/a3-provenance
+          python - <<'PY'
+          import re,json,csv,subprocess,datetime
+          from pathlib import Path
+          from zoneinfo import ZoneInfo
+          from bs4 import BeautifulSoup
+          from xml.etree import ElementTree as ET
+          import yaml
+          out=Path('/tmp/a3-provenance');root='https://proai-expert.com';reg=yaml.safe_load(Path('_data/insights.yml').read_text())
+          def git(*a):return subprocess.check_output(['git',*a],text=True,errors='replace',stderr=subprocess.DEVNULL)
+          def show(sha,path):
+           try:return git('show',sha+':'+path)
+           except subprocess.CalledProcessError:return ''
+          def pt(d):return datetime.datetime.fromisoformat(d.replace('Z','+00:00')).astimezone(ZoneInfo('America/Los_Angeles')).date().isoformat()
+          def events(path,follow=False):
+           # Git --follow may erroneously follow similar templates; keep evidence by exact path identity.
+           args=['log','--format=%x1e%H%x1f%aI%x1f%cI%x1f%s','--name-status']
+           args+=['--follow','-M'] if follow else ['--first-parent']
+           rows=[]
+           for s in git(*args,'--',path).split('\x1e'):
+            if not s.strip():continue
+            a=s.strip().splitlines();f=a[0].split('\x1f')
+            if len(f)==4:rows.append(dict(sha=f[0],author_pt=pt(f[1]),commit_pt=pt(f[2]),author_time=f[1],commit_time=f[2],subject=f[3],changes=a[1:]))
+           return rows
+          def sm(sha,route):
+           try:
+            for el in ET.fromstring(show(sha,'sitemap.xml')):
+             if el.findtext('{*}loc')==root+route:return {'listed':True,'lastmod':el.findtext('{*}lastmod')}
+            return {'listed':False}
+           except Exception:return {'listed':None}
+          def identity(sha,path):
+           raw=show(sha,path)
+           if not raw:return None
+           s=BeautifulSoup(raw,'html.parser');c=s.select_one('link[rel=canonical]')
+           h=s.find('h1');t=s.title
+           canon=c.get('href') if c else None;decl={}
+           for x in s.select('script[type="application/ld+json"]'):
+            try:j=json.loads(x.string)
+            except Exception:continue
+            for a in j.get('@graph',[j]) if isinstance(j,dict) else j:
+             if not isinstance(a,dict):continue
+             if a.get('@type')=='Article' or 'datePublished' in a:
+              decl={k:a.get(k) for k in ('datePublished','dateModified','headline','mainEntityOfPage')}
+           return {'title':t.get_text(' ',strip=True) if t else None,'h1':h.get_text(' ',strip=True) if h else None,'canonical':canon,'schema_declaration':decl,'body_text_length':len(s.get_text(' ',strip=True))}
+          ledger=[]
+          for a in reg:
+           for lang in ['en','ru']:
+            l=a[lang];route=l['route'];path=route.strip('/')+'/index.html';direct=events(path);follow=events(path,True);timeline=[];reject=[];verified_renames=[]
+            for ev in reversed(direct):
+             snap=identity(ev['sha'],path)
+             if snap:
+              k=ev.copy();k.update({'path':path,'identity':snap,'sitemap':sm(ev['sha'],route)})
+              timeline.append(k)
+            # Verify true rename only if git reports R from predecessor to current path; never treat A of unrelated file as same content.
+            for ev in follow:
+             for ch in ev['changes']:
+              x=ch.split('\t')
+              if len(x)==3 and x[0].startswith('R') and x[-1]==path:
+               old=x[1];parent=git('rev-parse',ev['sha']+'^').strip()
+               before=identity(parent,old);after=identity(ev['sha'],path)
+               verified_renames.append({'event':ev,'old_path':old,'before':before,'after':after,'note':'rename candidate; title/canonical must substantiate same article'})
+              if len(x)==2 and x[1]!=path:reject.append({'sha':ev['sha'],'different_path':x[1],'reason':'different file; not evidence of this article publication'})
+            first=timeline[0] if timeline else None
+            rec={'index':a['publication_index'],'id':a['id'],'lang':lang,'route':route,'registry_published':l['date_published'],'registry_modified':l['date_modified'],'first_main_exact_path_snapshot':first,'historical_path_timeline':timeline,'rename_candidates':verified_renames,'excluded_follow_cross_identity':reject}
+            ledger.append(rec)
+            f=first or {};print('A3_PROVENANCE',a['publication_index'],lang,json.dumps({'first':f.get('sha'),'pt':f.get('commit_pt'),'identity':f.get('identity'),'sitemap':f.get('sitemap'),'excluded_cross_file_follow':len(reject),'rename_candidates':len(verified_renames)},ensure_ascii=False))
+          (out/'exact-route-provenance.json').write_text(json.dumps(ledger,ensure_ascii=False,indent=2))
+          with (out/'exact-route-provenance.csv').open('w',newline='') as f:
+           w=csv.writer(f);w.writerow(['Article','Locale','Route','Registry publication','Latest revision','First exact main snapshot','PT date','Title','Canonical','First source datePublished','First source dateModified','Sitemap listed','Sitemap lastmod','Excluded cross-file follow'])
+           for a in ledger:
+            e=a['first_main_exact_path_snapshot'] or {};i=e.get('identity',{});s=i.get('schema_declaration',{});m=e.get('sitemap',{});w.writerow([a['id'],a['lang'],a['route'],a['registry_published'],a['registry_modified'],e.get('sha'),e.get('commit_pt'),i.get('title'),i.get('canonical'),s.get('datePublished'),s.get('dateModified'),m.get('listed'),m.get('lastmod'),len(a['excluded_follow_cross_identity'])])
+          print('A3_PROVENANCE_TOTAL',len(ledger),sum(bool(x['first_main_exact_path_snapshot']) for x in ledger),sum(len(x['excluded_follow_cross_identity']) for x in ledger))
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: a3-b1-exact-route-provenance
+          path: /tmp/a3-provenance
+          if-no-files-found: error

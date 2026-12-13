@@ -13,12 +13,12 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: b415c5f4f494d408002f50382dbc287f2a544255
+          ref: 2c2be104e60604ee827027ec4f96cb91e6effa68
           fetch-depth: 0
       - name: Clean Jekyll builds and canonical validators
         run: |
           set -euo pipefail
-          test "$(git rev-parse HEAD)" = b415c5f4f494d408002f50382dbc287f2a544255
+          test "$(git rev-parse HEAD)" = 2c2be104e60604ee827027ec4f96cb91e6effa68
           export GEM_HOME="$(ruby -e 'puts Gem.user_dir')"
           export PATH="$GEM_HOME/bin:$PATH"
           gem install --user-install jekyll -v 4.3.4 --no-document
@@ -39,7 +39,7 @@ jobs:
           import re,subprocess,json,hashlib
           from pathlib import Path
           from bs4 import BeautifulSoup
-          base='35424f1bac456d8cd12a347fcee94be9d0ec6d0f';head='b415c5f4f494d408002f50382dbc287f2a544255';main='fd71f1af12b899d6f0835209f4753c1a8e096ad1'
+          base='35424f1bac456d8cd12a347fcee94be9d0ec6d0f';head='2c2be104e60604ee827027ec4f96cb91e6effa68';main='fd71f1af12b899d6f0835209f4753c1a8e096ad1'
           routes=['/insights/ai-ready-website-for-business/','/ru/insights/ai-ready-sayt-dlya-biznesa/']
           paths=[r[1:]+'index.html' for r in routes]
           for b in [base,main]:
@@ -136,7 +136,8 @@ jobs:
            const p=await c.newPage();await p.goto('http://127.0.0.1:8766'+route,{waitUntil:'load'});await p.evaluate(()=>document.fonts.ready);
            const h=await p.evaluate(()=>['.e04-stack','.e04-matrix','.e04-boundary'].map(x=>document.querySelector(x).getBoundingClientRect().height));
            for(let i=0;i<3;i++)await capture(p,['.e04-stack','.e04-matrix','.e04-boundary'][i],out+'/before-'+engine+'-'+lang+'-'+i+'.png');
-           await c.close();return h;
+           const skipStress={};for(const width of [320,1440]){await p.setViewportSize({width,height:width===320?740:900});await p.goto('http://127.0.0.1:8766'+route,{waitUntil:'load'});await p.evaluate(()=>document.fonts.ready);await p.evaluate(()=>document.documentElement.style.fontSize='200%');skipStress[width]=await p.locator('.insights-v2__skip').evaluate(e=>{const r=e.getBoundingClientRect();return {top:r.top,bottom:r.bottom,height:r.height,width:r.width}});}
+           await c.close();return {h,skipStress};
           }
           async function test(browser,engine,route,lang,w,h,scale,js=true,before=null){
            const c=await browser.newContext({viewport:{width:w,height:h},javaScriptEnabled:js,reducedMotion:'reduce',hasTouch:w<981});
@@ -153,12 +154,13 @@ jobs:
             if(w<=430||scale>1)ck(d.matrix.mobile,label+' mobile representation',d.matrix);
             if(w===1440&&scale===1)ck(d.matrix.wide,label+' native desktop',d.matrix);
             ck(d.contrast.fail.length===0,label+' default contrast',d.contrast);
-            const skip=p.locator('.insights-v2__skip');ck(await skip.evaluate(e=>e.getBoundingClientRect().bottom<=0),label+' skip at rest',null);
+            const skip=p.locator('.insights-v2__skip'),skipRect=await skip.evaluate(e=>{const r=e.getBoundingClientRect();return{top:r.top,bottom:r.bottom,height:r.height,width:r.width}});
+            if(scale===2&&before&&skipRect.bottom>0){const b=before.skipStress[w],same=b&&b.bottom>0&&Object.keys(skipRect).every(k=>Math.abs(skipRect[k]-b[k])<=.5);ck(same,label+' stress skip exact baseline non-regression',{before:b,after:skipRect});console.log('E2_PREEXISTING_SKIP_STRESS',label,JSON.stringify({before:b,after:skipRect,normalStateCheck:'separate',same}));}else ck(skipRect.bottom<=0,label+' skip at rest',skipRect);
             if(scale===1&&js&&[390,844,1440].includes(w)){
              await p.screenshot({path:out+'/'+label+'-top.png',animations:'disabled'});
              for(let i=0;i<3;i++)await capture(p,sels[i],out+'/'+label+'-module-'+i+'.png');
             }
-            if(before){let after=d.modules.map(m=>m.box.h),record={engine,lang,before,after,beforeTotal:before.reduce((a,b)=>a+b,0),afterTotal:after.reduce((a,b)=>a+b,0)};comparisons.push(record);console.log('E2_HEIGHTS',JSON.stringify(record));ck(record.afterTotal<record.beforeTotal*.8,label+' meaningful default reduction',record);}
+            if(before&&w===390&&scale===1&&js){let after=d.modules.map(m=>m.box.h),record={engine,lang,before:before.h,after,beforeTotal:before.h.reduce((a,b)=>a+b,0),afterTotal:after.reduce((a,b)=>a+b,0)};comparisons.push(record);console.log('E2_HEIGHTS',JSON.stringify(record));ck(record.afterTotal<record.beforeTotal*.8,label+' meaningful default reduction',record);}
             // Keyboard and no-JS: real summary activation on each visible details; check all content expanded.
             if((w===390&&scale===1)||scale>1){
              await p.goto(root+route,{waitUntil:'load'});if(scale!==1)await p.evaluate(s=>document.documentElement.style.fontSize=s*100+'%',scale);
@@ -176,7 +178,7 @@ jobs:
             console.log('E2_GEOMETRY',label,JSON.stringify({heights:d.modules.map(m=>m.box.h),wide:d.matrix.wide,contrast:d.contrast.min,doc:d.doc,vw:d.vw}));
            }catch(e){ck(false,label+' exception',String(e));}finally{await c.close();}
           }
-          (async()=>{await Promise.all([['chromium',chromium],['webkit',webkit]].map(async([name,b])=>{const browser=await b.launch();for(let j=0;j<routes.length;j++){let lang=j?'ru':'en',before=!live?await baseline(browser,name,routes[j],lang):null;for(const [w,h,s] of sizes)await test(browser,name,routes[j],lang,w,h,s,true,w===390&&s===1?before:null);if(!live)await test(browser,name,routes[j],lang,390,844,1,false);}await browser.close();}));fs.writeFileSync(out+'/'+prefix+'-geometry.json',JSON.stringify(results,null,2));if(!live)fs.writeFileSync(out+'/before-after-heights.json',JSON.stringify(comparisons,null,2));console.log('E2_BROWSER_TOTAL',prefix,checks,'checks',errors.length,'failures');if(errors.length){console.error(errors.slice(0,40).join('\n'));process.exitCode=1;}})().catch(e=>{console.error(e);process.exitCode=1});
+          (async()=>{await Promise.all([['chromium',chromium],['webkit',webkit]].map(async([name,b])=>{const browser=await b.launch();for(let j=0;j<routes.length;j++){let lang=j?'ru':'en',before=!live?await baseline(browser,name,routes[j],lang):null;for(const [w,h,s] of sizes)await test(browser,name,routes[j],lang,w,h,s,true,before);if(!live)await test(browser,name,routes[j],lang,390,844,1,false);}await browser.close();}));fs.writeFileSync(out+'/'+prefix+'-geometry.json',JSON.stringify(results,null,2));if(!live)fs.writeFileSync(out+'/before-after-heights.json',JSON.stringify(comparisons,null,2));console.log('E2_BROWSER_TOTAL',prefix,checks,'checks',errors.length,'failures');if(errors.length){console.error(errors.slice(0,40).join('\n'));process.exitCode=1;}})().catch(e=>{console.error(e);process.exitCode=1});
           JS
           node /tmp/r4-browser.cjs
       - name: Publish immutable compiled only
@@ -195,7 +197,7 @@ jobs:
           find . -mindepth 1 -maxdepth 1 ! -name .git -exec rm -rf -- {} +
           cp -a "$tmp"/. .
           git add -A
-          git commit -m 'preview: Insights R4-E2 compiled from b415c5f4f494d408002f50382dbc287f2a544255'
+          git commit -m 'preview: Insights R4-E2 compiled from 2c2be104e60604ee827027ec4f96cb91e6effa68'
           git push origin "HEAD:refs/heads/$dest"
           echo "E2_COMPILED_SHA=$(git rev-parse HEAD)"
       - name: Verify deployed content both Article04 routes

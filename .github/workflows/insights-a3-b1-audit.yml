@@ -1,0 +1,226 @@
+name: A3-B1 collection evidence audit
+on:
+  push:
+    branches: [qa/insights-a3-b1-audit-20261213]
+    paths: [.github/workflows/insights-a3-b1-audit.yml]
+permissions:
+  contents: read
+  checks: read
+  actions: read
+jobs:
+  audit:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 6cedb8a5420db94f39d564c4e84c0b2af4d07706
+          fetch-depth: 0
+      - name: Clean canonical baseline build
+        run: |
+          set -euo pipefail
+          export GEM_HOME="$(ruby -e 'puts Gem.user_dir')"; export PATH="$GEM_HOME/bin:$PATH"
+          gem install --user-install jekyll -v 4.3.4 --no-document
+          gem install --user-install webrick --no-document
+          python -m pip install beautifulsoup4 pyyaml pillow requests --quiet
+          mkdir -p /tmp/a3
+          python scripts/apply-social-preview-defaults.py --mode source --root .
+          jekyll build --source . --destination _site
+          python scripts/apply-social-preview-defaults.py --mode site --root _site
+          python scripts/apply-social-preview-defaults.py --mode check --root _site
+          node scripts/verify-proai-cube-integrity-r2.mjs
+          python scripts/validate-site-shell-r1.py --source-root . --site-root _site
+          python scripts/validate-insights-v2-r1.py --source-root . --site-root _site
+      - name: History and metadata audit
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          cat >/tmp/a3-audit.py <<'PY'
+          import re,json,subprocess,csv,hashlib,datetime,concurrent.futures,os
+          from pathlib import Path
+          from zoneinfo import ZoneInfo
+          import yaml,requests
+          from bs4 import BeautifulSoup
+          from PIL import Image
+          from xml.etree import ElementTree as ET
+          out=Path('/tmp/a3'); origin='https://proai-expert.com'; repo=os.environ['GITHUB_REPOSITORY']; ref=subprocess.check_output(['git','rev-parse','HEAD'],text=True).strip()
+          def git(*args):return subprocess.check_output(['git',*args],text=True,errors='replace',stderr=subprocess.DEVNULL)
+          def show(sha,p):
+           try:return git('show',sha+':'+p)
+           except subprocess.CalledProcessError:return ''
+          def pt(s):return datetime.datetime.fromisoformat(s.replace('Z','+00:00')).astimezone(ZoneInfo('America/Los_Angeles')).date().isoformat()
+          def history(path,follow=False,fp=False):
+           args=['log','--format=%x1e%H%x1f%aI%x1f%cI%x1f%s','--name-status']
+           if follow:args+=['--follow','-M']
+           if fp:args+=['--first-parent']
+           z=git(*args,'--',path);ans=[]
+           for entry in z.split('\x1e'):
+            if not entry.strip():continue
+            lines=entry.strip().splitlines();a=lines[0].split('\x1f')
+            if len(a)!=4:continue
+            ans.append(dict(sha=a[0],author_time=a[1],commit_time=a[2],author_pt=pt(a[1]),commit_pt=pt(a[2]),subject=a[3],changes=lines[1:]))
+           return ans
+          def pick_dates(raw):
+           dates=[]
+           for l in raw.splitlines():
+            for m in re.finditer(r'(?:datePublished|dateModified|published_time|modified_time|date_published|date_modified|lastmod|datetime|publication_date|published_at|updated_at|(?:^|\s)date\s*:|(?:^|\s)updated\s*:)[^<\n]{0,100}',l,re.I):
+             for d in re.findall(r'20\d{2}-\d{2}-\d{2}',m.group()):
+              dates.append({'date':d,'context':m.group()[:130]})
+           return list({(x['date'],x['context']):x for x in dates}.values())[:30]
+          reg=yaml.safe_load(Path('_data/insights.yml').read_text());assert len(reg)==13
+          histreg=history('_data/insights.yml',fp=True);snapshots=[]
+          for ev in reversed(histreg):
+           try:v=yaml.safe_load(show(ev['sha'],'_data/insights.yml'))
+           except Exception:continue
+           if isinstance(v,list):snapshots.append((ev,{x['id']:x for x in v if isinstance(x,dict) and 'id' in x}))
+          def main_intro(paths):
+           candidates=[]
+           for path in paths:
+            for ev in history(path,fp=True):
+             if any((l.startswith('A\t') or l.startswith('R')) and l.split('\t')[-1]==path for l in ev['changes']):
+              candidates.append(dict(ev,path=path))
+           return sorted(candidates,key=lambda x:x['commit_time'])
+          def api(path):
+           try:return json.loads(subprocess.check_output(['gh','api',path],text=True,stderr=subprocess.DEVNULL))
+           except Exception:return None
+          def deploy(sha):
+           a=api(f'repos/{repo}/commits/{sha}/check-runs')
+           b=api(f'repos/{repo}/actions/runs?head_sha={sha}&per_page=30')
+           checks=[dict(name=x.get('name'),conclusion=x.get('conclusion'),completed_at=x.get('completed_at'),summary=(x.get('output') or {}).get('summary','')[:1000]) for x in (a or {}).get('check_runs',[]) if 'cloudflare' in x.get('name','').lower() or 'deploy' in x.get('name','').lower()]
+           runs=[dict(id=x.get('id'),name=x.get('name'),conclusion=x.get('conclusion'),event=x.get('event'),branch=x.get('head_branch'),created_at=x.get('created_at'),updated_at=x.get('updated_at'),url=x.get('html_url')) for x in (b or {}).get('workflow_runs',[]) if x.get('head_branch')=='main']
+           return {'sha':sha,'checks':checks,'main_runs':runs,'api_available':a is not None and b is not None}
+          sm={u.findtext('{*}loc'):u.findtext('{*}lastmod') for u in ET.parse('sitemap.xml').getroot()}
+          def article(s):
+           for t in s.select('script[type="application/ld+json"]'):
+            try:v=json.loads(t.string)
+            except Exception:continue
+            for x in v.get('@graph',[]):
+             if x.get('@type')=='Article':return x
+           raise ValueError('Article schema missing')
+          proposals={2:('Does Your U.S. Business Need a Multilingual Website?','Нужен ли бизнесу в США многоязычный сайт?','language coverage'),4:('AI-Ready Website Architecture','Архитектура сайта, готового к AI-поиску','architecture, not visibility'),5:('Google & AI Search Visibility','Видимость бизнеса в Google и AI-поиске','discovery and measurement'),9:('Is Your Process Ready for Automation?','Готов ли процесс к автоматизации?','readiness before implementation'),10:('Why Websites Lose Qualified Leads','Почему сайт теряет целевые заявки','diagnosis before intervention'),13:('Fix, Redesign or Rebuild Your Website?','Исправить, обновить или переделать сайт?','intervention choice')}
+          briefs={1:'Response desk, one incoming enquiry with traceable next action and assigned operator; avoid fading-envelope loss metaphor of 10.',2:'One service site with distinct, equally credible EN and RU customer paths; no flag collage or translation gimmick.',5:'Service discovery across local, conventional search and AI-source contexts; realistic evidence, no ranking guarantees; distinguish 04 architecture.',9:'Operating handoff with explicit decision gates, exception and accountable owner; avoid generic flowchart or 01 response desk.'}
+          ledger=[];manifest=[];master=[];issues=[];deploy_shas=set();routes=[]
+          for a in reg:
+           row={'id':a['id'],'index':a['publication_index'],'category':a['domain_key'],'author':a['author_ref'],'locales':{},'recommendation':proposals.get(a['publication_index']),'art_brief':briefs.get(a['publication_index'])}
+           for lang in ['en','ru']:
+            loc=a[lang];p=loc['route'].strip('/')+'/index.html';routes.append(dict(id=a['id'],index=a['publication_index'],lang=lang,route=loc['route']))
+            s=BeautifulSoup((Path('_site')/p).read_text(),'html.parser');ar=article(s);prose=s.select_one('[data-insight-v2-prose]');assert prose
+            h=history(p,follow=True);paths={p}
+            for ev in h:
+             for l in ev['changes']:
+              z=l.split('\t')
+              if z[0].startswith('R') and len(z)==3:paths.update(z[1:])
+            intros=main_intro(paths)
+            for e in intros[:3]:deploy_shas.add(e['sha'])
+            histmeta=[]
+            for ev in h:
+             candidates=[x.split('\t')[-1] for x in ev['changes'] if '\t' in x and not x.startswith('D\t')]
+             for pp in candidates[:2]:
+              rr=show(ev['sha'],pp)
+              if rr:
+               dd=pick_dates(rr)
+               if dd:histmeta.append(dict(sha=ev['sha'],path=pp,author_pt=ev['author_pt'],commit_pt=ev['commit_pt'],subject=ev['subject'],declarations=dd))
+            rt=[];last=None
+            for ev,snap in snapshots:
+             v=snap.get(a['id'],{}).get(lang,{})
+             if not isinstance(v,dict):continue
+             k=tuple(str(v.get(x,'')) for x in ('route','date_published','date_modified'))
+             if k!=last and k[0]:
+              rt.append(dict(sha=ev['sha'],commit_pt=ev['commit_pt'],author_pt=ev['author_pt'],subject=ev['subject'],route=k[0],published=k[1],modified=k[2]));last=k
+            for ev in rt:deploy_shas.add(ev['sha'])
+            notes=[e.get_text(' ',strip=True)[:550] for e in prose.select('p,li') if re.search(r'(?:editorial (?:review|modernization)|substantive (?:review|revision)|previous editorial|редакционн.{0,30}(?:провер|модерниз|редакц)|предыдущая (?:существенная )?редакция)',e.get_text(' ',strip=True),re.I) and re.search(r'2026',e.get_text())][:12]
+            og=loc['schema_image'].removeprefix(origin+'/');hero=[im for im in prose.select('img[src]') if re.search(r'/assets/img/insights/.*(?:hero|article\d+).*\.webp$',im['src'])]
+            cover=hero[0] if hero else None;rec={'id':a['id'],'index':a['publication_index'],'lang':lang,'route':loc['route'],'hero':None,'og':None,'alt':None}
+            for name,asset in [('hero',cover['src'].lstrip('/') if cover else None),('og',og)]:
+             if asset:
+              b=Path(asset).read_bytes()
+              with Image.open(Path(asset)) as im:im.load();dims=im.size;fmt=im.format
+              rec[name]=dict(path='/'+asset,bytes=len(b),sha256=hashlib.sha256(b).hexdigest(),format=fmt,width=dims[0],height=dims[1],git_blob=git('rev-parse',ref+':'+asset).strip())
+              assert b==(Path('_site')/asset).read_bytes()
+            if cover:rec['alt']=cover.get('alt');rec['intrinsic']=[cover.get('width'),cover.get('height')]
+            rec['individual']=bool(cover and '/assets/img/insights/' in loc['schema_image']);manifest.append(rec)
+            checks={}
+            def eq(k,x,y):checks[k]=x==y
+            eq('published_jsonld',ar.get('datePublished'),loc['date_published']);eq('modified_jsonld',ar.get('dateModified'),loc['date_modified']);eq('sitemap',sm.get(origin+loc['route']),loc['date_modified'])
+            eq('canonical',s.head.select_one('link[rel=canonical]')['href'],origin+loc['route'])
+            for ll in ['en','ru','x-default']:eq('hreflang_'+ll,s.head.select_one('link[hreflang="'+ll+'"]')['href'],origin+a['en' if ll=='x-default' else ll]['route'])
+            eq('title',s.title.get_text(),loc['title']+' | ProAI Expert');eq('h1',s.h1.get_text(),loc['title']);eq('description',s.head.select_one('meta[name=description]')['content'],loc['dek'])
+            for prop,v in [('article:published_time',loc['date_published']),('article:modified_time',loc['date_modified']),('og:image',loc['schema_image'])]:
+             eq(prop,[x.get('content') for x in s.head.select('meta[property="'+prop+'"]')],[v])
+            eq('schema_image',ar['image']['url'],loc['schema_image']);eq('twitter_image',[x.get('content') for x in s.head.select('meta[name="twitter:image"]')],[loc['schema_image']])
+            meta=s.select_one('.insight-v2-article__meta');eq('visible_published',meta.select_one('time')['datetime'],loc['date_published']);eq('visible_updated',loc['date_modified'] in meta.get_text() if loc['date_modified']!=loc['date_published'] else True,True)
+            checks['chronology']=loc['date_published']<=loc['date_modified'];checks['indexability_markup']=not any('noindex' in x.get('content','').lower() for x in s.head.select('meta[name=robots]'))
+            checks['og_dimensions']=rec['og']['width']==1200 and rec['og']['height']==630
+            if cover:checks['hero_intrinsic']=rec['intrinsic']==[str(rec['hero']['width']),str(rec['hero']['height'])];checks['localized_alt']=bool(rec['alt']);checks['hero_webp']=rec['hero']['format']=='WEBP'
+            checks['og_alt']=bool(s.head.select_one('meta[property="og:image:alt"]')['content'])
+            issues.extend([dict(id=a['id'],lang=lang,check=k) for k,v in checks.items() if not v])
+            evidence=dict(id=a['id'],index=a['publication_index'],lang=lang,route=loc['route'],published=loc['date_published'],modified=loc['date_modified'],earliest_follow=h[-1] if h else None,predecessor_paths=sorted(paths),main_inclusion=intros,registry_timeline=rt,historical_declarations=histmeta,source_revision_notes=notes,history=h,confidence_publication='provisional: declared date; exact first public day not proven by Git alone',confidence_revision='see substantive source note and registry event',checks=checks)
+            ledger.append(evidence)
+            row['locales'][lang]=dict(route=loc['route'],title=loc['title'],display_title=loc.get('display_title',loc['title']),seo_title=loc['title']+' | ProAI Expert',dek=loc['dek'],published=loc['date_published'],modified=loc['date_modified'],earliest_follow=evidence['earliest_follow'],first_main=intros[0] if intros else None,first_registry=rt[0] if rt else None,revision_notes=notes,artwork=rec['individual'],checks=checks)
+           master.append(row)
+          def write(name,v):(out/name).write_text(json.dumps(v,ensure_ascii=False,indent=2))
+          write('historical-ledger.json',ledger);write('artwork-manifest.json',manifest);write('master-matrix.json',master);write('routes.json',routes);write('metadata-findings.json',issues)
+          with (out/'historical-ledger.csv').open('w',newline='') as f:
+           w=csv.writer(f);w.writerow(['ID','Locale','Route','Declared published','Declared modified','Earliest tracked commit','Earliest tracked author PT','Earliest main inclusion','Earliest main inclusion PT','Earliest registry declaration SHA','First registry date','Confidence','Revision notes'])
+           for e in ledger:
+            h=e['earliest_follow'] or {};m=(e['main_inclusion'] or [{}])[0];reg0=(e['registry_timeline'] or [{}])[0];w.writerow([e['id'],e['lang'],e['route'],e['published'],e['modified'],h.get('sha'),h.get('author_pt'),m.get('sha'),m.get('commit_pt'),reg0.get('sha'),reg0.get('published'),e['confidence_publication'],' | '.join(e['source_revision_notes'])])
+          print('A3_META',len(ledger),sum(sum(x['checks'].values()) for x in ledger),'passed checks',len(issues),'findings',json.dumps(issues))
+          for e in ledger:
+           print('A3_DATE',e['index'],e['lang'],e['published'],e['modified'],'first-follow',((e['earliest_follow'] or {}).get('sha','')[:12]),(e['earliest_follow'] or {}).get('author_pt'),'first-main',[(x['sha'][:12],x['commit_pt'],x['path']) for x in e['main_inclusion'][:2]],'registry',[(x['sha'][:12],x['published'],x['modified']) for x in e['registry_timeline']],'notes',e['source_revision_notes'])
+          for e in manifest:
+           if e['lang']=='en':print('A3_ART',e['index'],e['individual'],json.dumps(e['hero']),json.dumps(e['og']))
+          with concurrent.futures.ThreadPoolExecutor(max_workers=6) as pool:deployments=list(pool.map(deploy,sorted(deploy_shas)))
+          write('deployment-evidence.json',deployments)
+          def public(r):
+           try:
+            res=requests.get(origin+r['route'],timeout=25);s=BeautifulSoup(res.content,'html.parser');a=article(s)
+            return dict(r,status=res.status_code,url=res.url,observed_utc=datetime.datetime.now(datetime.timezone.utc).isoformat(),robots=res.headers.get('X-Robots-Tag'),canonical=s.select_one('link[rel=canonical]')['href'],published=a['datePublished'],modified=a['dateModified'],sha256=hashlib.sha256(res.content).hexdigest(),indexable='noindex' not in (res.headers.get('X-Robots-Tag','')+' '+str(s.select('meta[name=robots]'))).lower())
+           except Exception as e:return dict(r,error=str(e))
+          with concurrent.futures.ThreadPoolExecutor(max_workers=6) as pool:pub=list(pool.map(public,routes))
+          write('public-observations.json',pub)
+          print('A3_PUBLIC',len(pub),sum(x.get('status')==200 and x.get('indexable') for x in pub),'HTTP200/indexable observations; not first-public proof')
+          print('A3_DEPLOY',len(deployments),'observed SHA queries',sum(x['api_available'] for x in deployments),'available')
+          PY
+          python /tmp/a3-audit.py
+      - name: Actual baseline browser collection smoke
+        run: |
+          set -euo pipefail
+          npm install --prefix /tmp/a3pw --no-audit --no-fund --no-save playwright@1.56.1
+          npx --prefix /tmp/a3pw playwright install --with-deps chromium webkit
+          python -m http.server 8765 --bind 127.0.0.1 --directory _site >/tmp/a3-server.log 2>&1 &
+          cat >/tmp/a3-browser.cjs <<'JS'
+          const {chromium,webkit}=require('/tmp/a3pw/node_modules/playwright'),fs=require('fs'),out='/tmp/a3',routes=require(out+'/routes.json');
+          const root='http://127.0.0.1:8765',results=[];
+          async function test(b,engine,r,w,h,scale=1,js=true){
+           const c=await b.newContext({viewport:{width:w,height:h},hasTouch:w<981,javaScriptEnabled:js,reducedMotion:'reduce'});
+           await c.route('**/*',q=>q.request().url().startsWith(root+'/')?q.continue():q.abort());
+           const p=await c.newPage();let label=[engine,r.index,r.lang,w,scale,js?'js':'nojs'].join('-');
+           try{
+            const res=await p.goto(root+r.route,{waitUntil:'load',timeout:40000});await p.evaluate(()=>document.fonts.ready);
+            if(scale!==1)await p.evaluate(s=>document.documentElement.style.fontSize=s*100+'%',scale);
+            const d=await p.evaluate(async()=>{
+             const rr=e=>{let r=e.getBoundingClientRect();return{x:r.x,y:r.y,w:r.width,h:r.height,right:r.right,bottom:r.bottom}};
+             let meta=document.querySelector('.insight-v2-article__meta'),skip=document.querySelector('.insights-v2__skip'),vw=document.documentElement.clientWidth;
+             let im=[...document.querySelectorAll('[data-insight-v2-prose] img')].find(x=>/\/assets\/img\/insights\/.*(?:hero|article\d+).*\.webp$/.test(x.getAttribute('src')||''));
+             if(im)try{await im.decode()}catch(e){}
+             return{vw,doc:document.documentElement.scrollWidth,meta:rr(meta),metaScroll:meta.scrollWidth,metaClient:meta.clientWidth,metaText:meta.innerText,dates:[...meta.querySelectorAll('time')].map(x=>x.dateTime),skip:rr(skip),hero:im?{src:im.getAttribute('src'),alt:im.alt,natural:[im.naturalWidth,im.naturalHeight],rect:rr(im),fit:getComputedStyle(im).objectFit}:null};
+            });
+            const checks={http:res.status()===200,metaGeometry:d.meta.x>=-1&&d.meta.right<=d.vw+2&&d.metaScroll<=d.metaClient+2,rootOverflow:d.doc<=d.vw+2,skipAtRest:d.skip.bottom<=0,hero:!d.hero||d.hero.natural[0]>0&&d.hero.rect.x>=-1&&d.hero.rect.right<=d.vw+2&&!!d.hero.alt};
+            if(scale===1&&w===390&&js){
+             await p.screenshot({path:out+'/'+label+'-masthead.png',animations:'disabled'});
+             if(d.hero){await p.evaluate(()=>{let e=[...document.querySelectorAll('[data-insight-v2-prose] img')].find(x=>/\/assets\/img\/insights\/.*(?:hero|article\d+).*\.webp$/.test(x.getAttribute('src')||''));window.scrollTo(0,Math.max(0,scrollY+e.getBoundingClientRect().top-90))});await p.screenshot({path:out+'/'+label+'-hero.png',animations:'disabled'})}
+             await p.goto(root+r.route,{waitUntil:'load'});await p.keyboard.press('Tab');checks.skipFocus=await p.locator('.insights-v2__skip').evaluate(e=>document.activeElement===e&&e.getBoundingClientRect().top>=0);await p.keyboard.press('Enter');checks.skipActivation=new URL(p.url()).hash==='#main-content';
+            }
+            results.push({label,route:r.route,...d,checks});
+           }catch(e){results.push({label,route:r.route,error:String(e),checks:{exception:false}})}finally{await c.close()}
+          }
+          (async()=>{await Promise.all([['chromium',chromium],['webkit',webkit]].map(async([name,engine])=>{let b=await engine.launch();for(let r of routes){for(let [w,h] of [[320,740],[390,844],[430,932],[844,390],[1440,900]])await test(b,name,r,w,h);await test(b,name,r,390,844,2);await test(b,name,r,390,844,1,false)}await b.close()}));let bad=results.flatMap(r=>Object.entries(r.checks).filter(([k,v])=>!v).map(([k])=>({label:r.label,check:k,doc:r.doc,vw:r.vw,meta:r.meta,skip:r.skip,error:r.error})));fs.writeFileSync(out+'/browser-geometry.json',JSON.stringify(results,null,2));fs.writeFileSync(out+'/browser-findings.json',JSON.stringify(bad,null,2));console.log('A3_BROWSER',results.length,'scenarios',results.reduce((n,x)=>n+Object.keys(x.checks).length,0),'checks',bad.length,'baseline findings');console.log('A3_BROWSER_FINDINGS',JSON.stringify(bad));})().catch(e=>{console.error(e);process.exitCode=1});
+          JS
+          node /tmp/a3-browser.cjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: a3-b1-collection-evidence
+          path: /tmp/a3/
+          if-no-files-found: error

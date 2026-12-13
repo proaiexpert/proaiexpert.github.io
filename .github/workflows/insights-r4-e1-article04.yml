@@ -13,12 +13,12 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: d865d11c1334f7056104553ba3355bd3814a9d94
+          ref: 35424f1bac456d8cd12a347fcee94be9d0ec6d0f
           fetch-depth: 0
       - name: Clean Jekyll builds and canonical validators
         run: |
           set -euo pipefail
-          test "$(git rev-parse HEAD)" = d865d11c1334f7056104553ba3355bd3814a9d94
+          test "$(git rev-parse HEAD)" = 35424f1bac456d8cd12a347fcee94be9d0ec6d0f
           export GEM_HOME="$(ruby -e 'puts Gem.user_dir')"
           export PATH="$GEM_HOME/bin:$PATH"
           gem install --user-install jekyll -v 4.3.4 --no-document
@@ -39,7 +39,7 @@ jobs:
           import re,subprocess,json,hashlib
           from pathlib import Path
           from bs4 import BeautifulSoup
-          base='fd71f1af12b899d6f0835209f4753c1a8e096ad1';head='d865d11c1334f7056104553ba3355bd3814a9d94'
+          base='fd71f1af12b899d6f0835209f4753c1a8e096ad1';head='35424f1bac456d8cd12a347fcee94be9d0ec6d0f'
           routes=['/insights/ai-ready-website-for-business/','/ru/insights/ai-ready-sayt-dlya-biznesa/']
           paths=[r[1:]+'index.html' for r in routes]
           assert set(subprocess.check_output(['git','diff','--name-only',base,head],text=True).splitlines())==set(paths)
@@ -123,6 +123,9 @@ jobs:
             const t=d.matrix;ck(t.aligned&&t.headers&&t.cells===25&&t.rows===5,label+' semantic alignment',t);ck(t.fonts.every(f=>Math.abs(f-d.rf)<.1),label+' matrix font',t.fonts);
             if(w<=430||scale>1)ck(!t.wide&&t.labels,label+' mobile labels',t);if(w===1440&&scale===1)ck(t.wide,label+' desktop comparison',t);
             ck(d.footer===1,label+' Golden Footer',d.footer);
+            const linkContrast=await p.evaluate(()=>{const lum=s=>{const v=s.match(/[\d.]+/g).slice(0,3).map(Number).map(x=>x/255).map(x=>x<=.04045?x/12.92:((x+.055)/1.055)**2.4);return .2126*v[0]+.7152*v[1]+.0722*v[2]};return [...document.querySelectorAll('.e04-boundary section a')].map(e=>{const a=getComputedStyle(e),b=getComputedStyle(e.closest('section')),l=[lum(a.color),lum(b.backgroundColor)].sort((x,y)=>x-y);return {color:a.color,bg:b.backgroundColor,ratio:(l[1]+.05)/(l[0]+.05)}})});
+            ck(linkContrast.length===2&&linkContrast.every(x=>x.ratio>=4.5),label+' boundary link contrast',linkContrast);
+
             if(js&&!live&&scale===1&&w===390){
              const skip=p.locator('.insights-v2__skip');await p.keyboard.press('Tab');ck(await skip.evaluate(e=>document.activeElement===e&&e.getBoundingClientRect().top>=0),label+' keyboard skip focus',null);await p.keyboard.press('Enter');ck(new URL(p.url()).hash==='#main-content'&&await p.evaluate(()=>document.activeElement.id==='main-content'),label+' keyboard activation',p.url());const footer=p.locator('.home-footer-golden-r3__cta a').first();await footer.focus();ck(await footer.evaluate(e=>document.activeElement===e),label+' footer keyboard',null);await p.goto(root+route,{waitUntil:'load'});
             }
@@ -145,7 +148,7 @@ jobs:
       - name: Publish immutable compiled only
         run: |
           set -euo pipefail
-          dest='agent/insights-r4-e1-compiled-20261212'
+          dest='agent/insights-r4-e1-compiled-r2-20261212'
           if git ls-remote --heads origin "refs/heads/$dest" | grep -q .; then echo 'Immutable branch exists; refusing overwrite'; exit 1; fi
           tmp="$(mktemp -d)"
           cp -a _site/. "$tmp/"
@@ -158,7 +161,7 @@ jobs:
           find . -mindepth 1 -maxdepth 1 ! -name .git -exec rm -rf -- {} +
           cp -a "$tmp"/. .
           git add -A
-          git commit -m 'preview: Insights R4-E1 compiled from d865d11c1334f7056104553ba3355bd3814a9d94'
+          git commit -m 'preview: Insights R4-E1 compiled from 35424f1bac456d8cd12a347fcee94be9d0ec6d0f'
           git push origin "HEAD:refs/heads/$dest"
           echo "E1_COMPILED_SHA=$(git rev-parse HEAD)"
       - name: Verify deployed content both Article04 routes

@@ -122,8 +122,10 @@ jobs:
           find . -mindepth 1 -maxdepth 1 ! -name .git -exec rm -rf -- {} +
           cp -a "$tmp"/. .
           git add -A
-          git commit -m "preview: Decision Atlas C4 compiled from $SOURCE_SHA"
-          git push origin "HEAD:refs/heads/$COMPILED_BRANCH"
+          if ! git diff --cached --quiet; then
+            git commit -m "preview: Decision Atlas C4 compiled from $SOURCE_SHA"
+            git push origin "HEAD:refs/heads/$COMPILED_BRANCH"
+          fi
           echo "C4_COMPILED_SHA=$(git rev-parse HEAD)"
           echo "COMPILED_SHA=$(git rev-parse HEAD)" >> "$GITHUB_ENV"
       - name: Verify Cloudflare deployment and exact bytes
@@ -134,18 +136,20 @@ jobs:
           python - <<'PY'
           import os,subprocess,re,json,time,requests
           from pathlib import Path
-          sha=os.environ['COMPILED_SHA']; base=None
+          sha=os.environ['COMPILED_SHA']; base=None; alias=None
           for i in range(45):
             p=subprocess.run(['gh','api',f'repos/{os.environ["GITHUB_REPOSITORY"]}/commits/{sha}/check-runs'],capture_output=True,text=True)
             if p.returncode==0:
               for c in json.loads(p.stdout).get('check_runs',[]):
                 if c['name']=='Cloudflare Pages' and c['conclusion']=='success':
                   m=re.search(r'https://[a-f0-9]{8}\.proaiexpert-github-io\.pages\.dev',c.get('output',{}).get('summary',''))
-                  if m:base=m.group()
-            if base:break
+                  if m:
+                    base=m.group()
+                    a=re.search(r'https://[a-z0-9-]+\.proaiexpert-github-io\.pages\.dev',c.get('output',{}).get('summary','').split('Branch Preview URL:',1)[-1])
+                    if a:alias=a.group()
+            if base and alias:break
             time.sleep(10)
-          assert base,'Cloudflare immutable deployment not confirmed'
-          alias='https://agent-insights-hub-r5-c4-compiled.proaiexpert-github-io.pages.dev'
+          assert base and alias and alias!=base,'Cloudflare immutable and branch deployment not confirmed'
           routes=['/insights/','/ru/insights/']; records=[]
           for origin in [base,alias]:
             for i in range(12):

@@ -1,0 +1,208 @@
+name: Insights Hub R5 C4 preview and QA
+on:
+  push:
+    branches: [qa/insights-hub-r5-c4]
+    paths: [.github/workflows/insights-hub-r5-c4-preview.yml]
+permissions:
+  contents: write
+  checks: read
+concurrency:
+  group: insights-hub-r5-c4-preview
+  cancel-in-progress: false
+jobs:
+  preview:
+    if: github.ref == 'refs/heads/qa/insights-hub-r5-c4'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      SOURCE_SHA: d48613b98673e99f59781bba9327499a224f73c7
+      BASE_SHA: 6cedb8a5420db94f39d564c4e84c0b2af4d07706
+      COMPILED_BRANCH: agent/insights-hub-r5-c4-compiled
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: d48613b98673e99f59781bba9327499a224f73c7
+          fetch-depth: 0
+      - name: Build exact Jekyll source and validate
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$SOURCE_SHA"
+          export GEM_HOME="$(ruby -e 'puts Gem.user_dir')"
+          export PATH="$GEM_HOME/bin:$PATH"
+          gem install --user-install jekyll -v 4.3.4 --no-document
+          gem install --user-install webrick --no-document
+          python -m pip install beautifulsoup4 html5lib pyyaml pillow requests --quiet
+          git worktree add --detach /tmp/c4-base "$BASE_SHA"
+          for d in /tmp/c4-base "$PWD"; do
+            (cd "$d"; python scripts/apply-social-preview-defaults.py --mode source --root .; jekyll build --source . --destination _site; python scripts/apply-social-preview-defaults.py --mode site --root _site; python scripts/apply-social-preview-defaults.py --mode check --root _site)
+          done
+          node scripts/verify-proai-cube-integrity-r2.mjs
+          python scripts/validate-site-shell-r1.py --source-root . --site-root _site
+          python scripts/validate-insights-v2-r1.py --source-root . --site-root _site
+          mkdir -p /tmp/c4-evidence
+          python - <<'PY'
+          import os, subprocess, yaml, json, hashlib
+          from pathlib import Path
+          from bs4 import BeautifulSoup
+          from PIL import Image
+          root=Path('_site'); old=Path('/tmp/c4-base/_site')
+          reg=yaml.safe_load(Path('_data/insights.yml').read_text())
+          routes=['/insights/','/ru/insights/']
+          delta=subprocess.check_output(['git','diff','--name-only',os.environ['BASE_SHA'],os.environ['SOURCE_SHA']],text=True).splitlines()
+          assert all(p in ['insights/index.html','ru/insights/index.html','_layouts/insights-hub-r5.html','_data/insights_hub_r5.yml','assets/css/insights-hub-r5.css'] or p.startswith('_includes/insights/hub-r5-') for p in delta),delta
+          def h(p):return hashlib.sha256(p.read_bytes()).hexdigest()
+          before={p.relative_to(old).as_posix() for p in old.rglob('*.html')}
+          after={p.relative_to(root).as_posix() for p in root.rglob('*.html')}
+          assert before==after
+          changed=[p for p in before if h(old/p)!=h(root/p)]
+          assert set(changed)=={'insights/index.html','ru/insights/index.html'},changed
+          assets=[p.relative_to(old) for p in (old/'assets').rglob('*') if p.is_file()]
+          assert all(h(old/p)==h(root/p) for p in assets)
+          assert h(old/'sitemap.xml')==h(root/'sitemap.xml')
+          result=[]
+          for lang,route in zip(['en','ru'],routes):
+            p=root/route.strip('/')/'index.html'; raw=p.read_text()
+            s=BeautifulSoup(raw,'html5lib')
+            assert s.html['lang']==lang and s.select_one('#atlas[data-hub-revision="C4-R1"]')
+            assert len(s.select('#atlas h1'))==1
+            for sel in ['link[rel="canonical"]','meta[property="og:image"]','meta[property="og:image:width"]','meta[property="og:image:height"]','meta[property="og:image:alt"]','meta[name="twitter:image"]','link[href*="insights-hub-r5.css"]']:
+              tags=s.select(sel); assert len(tags)==1 and tags[0].find_parent('head'),(lang,sel,len(tags))
+            assert all(x.find_parent('head') for x in s.select('link[rel="stylesheet"]'))
+            assert s.select_one('link[rel="canonical"]')['href']=='https://proai-expert.com'+route
+            for l,r in [('en',routes[0]),('ru',routes[1]),('x-default',routes[0])]:
+              assert s.select_one('link[hreflang="'+l+'"]')['href']=='https://proai-expert.com'+r
+            assert not any('noindex' in x.get('content','') for x in s.select('meta[name="robots"]'))
+            records=s.select('#catalog .record'); assert len(records)==len(reg)
+            assert len({x['data-article-id'] for x in records})==len(reg)
+            assert len(s.select('.feature-lead'))==1 and len(s.select('.feature-side .support'))==2
+            assert len(s.select('#topics .topic'))==3
+            assert sorted(int(x.get_text()) for x in s.select('#topics .count'))==[2,4,7]
+            assert len(s.select('.home-footer-golden-r3__cta'))==1 and len(s.select('[data-site-header]'))==1
+            for a in s.select('#atlas a[href^="#"]'):
+              assert s.find(id=a['href'][1:]),(lang,a['href'])
+            art=0
+            for rec in records:
+              item=next(x for x in reg if x['id']==rec['data-article-id']); copy=item[lang]
+              a=rec.select_one('h4 a'); assert a['href']==copy['route'] and a.get_text(strip=True)==copy.get('display_title',copy['title'])
+              assert rec.select_one('.dek').get_text(strip=True)==copy['dek']
+              dates=[x['datetime'] for x in rec.select('.dates time')]
+              assert dates==list(dict.fromkeys([copy['date_published'],copy['date_modified']])),(item['id'],dates)
+              assert (root/copy['route'].strip('/')/'index.html').is_file()
+              assert len(rec.select('.art'))==1
+              im=rec.select_one('.art img')
+              if im:
+                art+=1; ip=root/im['src'].lstrip('/')
+                with Image.open(ip) as image:image.load();assert image.size==(1672,941)
+            assert art>=9,(lang,art)
+            schema=[json.loads(x.string) for x in s.select('script[type="application/ld+json"]') if x.string]
+            assert any(x.get('@type')=='CollectionPage' and x['mainEntity']['numberOfItems']==len(reg) for x in schema)
+            result.append(dict(lang=lang,records=len(records),artwork=art,slots=len(records)-art))
+          report=dict(source=os.environ['SOURCE_SHA'],base=os.environ['BASE_SHA'],changed_source=delta,changed_html=changed,unchanged_html=len(before)-2,unchanged_assets=len(assets),routes=result)
+          print('C4_STATIC_PASS',json.dumps(report,ensure_ascii=False))
+          Path('/tmp/c4-evidence/static.json').write_text(json.dumps(report,ensure_ascii=False,indent=2))
+          PY
+      - name: Publish compiled non-production branch only
+        run: |
+          set -euo pipefail
+          test "$COMPILED_BRANCH" = agent/insights-hub-r5-c4-compiled
+          tmp="$(mktemp -d)"
+          cp -a _site/. "$tmp/"
+          rm -rf "$tmp/CNAME" "$tmp/.github" "$tmp/.git"
+          printf '/*\n  X-Robots-Tag: noindex, nofollow\n' > "$tmp/_headers"
+          touch "$tmp/.nojekyll"
+          printf '%s\n' "$SOURCE_SHA" > "$tmp/preview-source-sha.txt"
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          if git ls-remote --heads origin "refs/heads/$COMPILED_BRANCH" | grep -q .; then
+            git fetch origin "refs/heads/$COMPILED_BRANCH"
+            git checkout -f -B "$COMPILED_BRANCH" FETCH_HEAD
+          else
+            git checkout --orphan "$COMPILED_BRANCH"
+          fi
+          find . -mindepth 1 -maxdepth 1 ! -name .git -exec rm -rf -- {} +
+          cp -a "$tmp"/. .
+          git add -A
+          git commit -m "preview: Decision Atlas C4 compiled from $SOURCE_SHA"
+          git push origin "HEAD:refs/heads/$COMPILED_BRANCH"
+          echo "C4_COMPILED_SHA=$(git rev-parse HEAD)"
+          echo "COMPILED_SHA=$(git rev-parse HEAD)" >> "$GITHUB_ENV"
+      - name: Verify Cloudflare deployment and exact bytes
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          python - <<'PY'
+          import os,subprocess,re,json,time,requests
+          from pathlib import Path
+          sha=os.environ['COMPILED_SHA']; base=None
+          for i in range(45):
+            p=subprocess.run(['gh','api',f'repos/{os.environ["GITHUB_REPOSITORY"]}/commits/{sha}/check-runs'],capture_output=True,text=True)
+            if p.returncode==0:
+              for c in json.loads(p.stdout).get('check_runs',[]):
+                if c['name']=='Cloudflare Pages' and c['conclusion']=='success':
+                  m=re.search(r'https://[a-f0-9]{8}\.proaiexpert-github-io\.pages\.dev',c.get('output',{}).get('summary',''))
+                  if m:base=m.group()
+            if base:break
+            time.sleep(10)
+          assert base,'Cloudflare immutable deployment not confirmed'
+          alias='https://agent-insights-hub-r5-c4-compiled.proaiexpert-github-io.pages.dev'
+          routes=['/insights/','/ru/insights/']; records=[]
+          for origin in [base,alias]:
+            for i in range(12):
+              try:
+                x=requests.get(origin+'/preview-source-sha.txt',timeout=20)
+                if x.status_code==200 and x.text.strip()==os.environ['SOURCE_SHA']:break
+              except requests.RequestException:pass
+              time.sleep(5)
+            else:raise RuntimeError('Source marker mismatch '+origin)
+            for route in routes:
+              x=requests.get(origin+route,timeout=30)
+              assert x.status_code==200 and not x.history and 'noindex' in x.headers.get('X-Robots-Tag','').lower() and x.content==Path('.'+route+'index.html').read_bytes(),(origin,route,x.status_code,x.headers.get('X-Robots-Tag'))
+              records.append({'url':origin+route,'status':x.status_code,'robots':x.headers.get('X-Robots-Tag'),'exact_bytes':True})
+              print('C4_LIVE_URL',origin+route)
+          data={'source':os.environ['SOURCE_SHA'],'compiled':sha,'immutable':base,'stable':alias,'routes':records}
+          print('C4_DEPLOYMENT_PASS',json.dumps(data))
+          Path('/tmp/c4-evidence/deployment.json').write_text(json.dumps(data,indent=2))
+          with open(os.environ['GITHUB_ENV'],'a') as f:f.write('PREVIEW_BASE='+base+'\n')
+          PY
+      - name: Actual deployed Chromium and WebKit QA
+        run: |
+          set -euo pipefail
+          npm install --prefix /tmp/c4pw --no-audit --no-fund --no-save playwright@1.56.1
+          npx --prefix /tmp/c4pw playwright install --with-deps chromium webkit
+          cat >/tmp/c4-browser.cjs <<'JS'
+          const {chromium,webkit}=require('/tmp/c4pw/node_modules/playwright'),fs=require('fs');
+          const root=process.env.PREVIEW_BASE,out='/tmp/c4-evidence',results=[],failures=[];
+          async function scenario(b,engine,lang,w,h,mode){
+            const label=[engine,lang,w,mode].join('-'),ctx=await b.newContext({viewport:{width:w,height:h},reducedMotion:'reduce',javaScriptEnabled:mode!=='nojs'});
+            const p=await ctx.newPage(),errors=[],network=[];p.on('pageerror',e=>errors.push(String(e)));p.on('requestfailed',r=>network.push({url:r.url(),error:r.failure()?.errorText}));p.on('response',r=>{if(r.status()>=400)network.push({url:r.url(),status:r.status()})});
+            try{
+              const route=lang==='ru'?'/ru/insights/':'/insights/';const res=await p.goto(root+route,{waitUntil:'load',timeout:60000});await p.evaluate(()=>document.fonts.ready);
+              if(mode==='text200')await p.evaluate(()=>{const nodes=[...document.querySelectorAll('#atlas *')],sizes=nodes.map(e=>parseFloat(getComputedStyle(e).fontSize));nodes.forEach((e,i)=>e.style.fontSize=sizes[i]*2+'px')});
+              const imgs=await p.locator('#atlas img').all();for(const im of imgs){await im.scrollIntoViewIfNeeded();await im.evaluate(e=>e.decode())}
+              await p.evaluate(()=>scrollTo(0,0));await p.waitForTimeout(100);
+              const d=await p.evaluate(()=>({vw:document.documentElement.clientWidth,doc:document.documentElement.scrollWidth,main:document.querySelector('#atlas').scrollWidth,records:document.querySelectorAll('#catalog .record').length,art:document.querySelectorAll('#catalog .art img').length,slots:document.querySelectorAll('#catalog .art').length,broken:[...document.querySelectorAll('#atlas a[href^="#"]')].filter(a=>!document.getElementById(a.hash.slice(1))).map(a=>a.hash),head:[...document.querySelectorAll('link[rel="stylesheet"],meta[property^="og:"]')].every(e=>e.parentElement===document.head),badImages:[...document.querySelectorAll('#atlas img')].filter(e=>!e.complete||!e.naturalWidth).map(e=>e.src),overflow:[...document.querySelectorAll('#atlas .record,#atlas .support,#atlas .mast-main,#atlas .category')].filter(e=>e.scrollWidth>e.clientWidth+2).map(e=>e.className)}));
+              if(res.status()!==200||d.doc>d.vw+2||d.main>d.vw+2||d.records!==13||d.art<9||d.slots!==13||d.broken.length||!d.head||d.badImages.length||d.overflow.length)failures.push({label,d});
+              if(mode==='normal'&&(w===1440||w===390)){
+                await p.screenshot({path:out+'/'+label+'-full.png',fullPage:true,animations:'disabled'});
+                for(const sel of ['#featured','#catalog']){await p.locator(sel).scrollIntoViewIfNeeded();await p.locator(sel).screenshot({path:out+'/'+label+'-'+sel.slice(1)+'.png',animations:'disabled'})}
+              }
+              if(mode==='normal'&&w===390){
+                await p.evaluate(()=>scrollTo(0,0));await p.keyboard.press('Tab');const skip=await p.locator('.atlas-skip').evaluate(e=>document.activeElement===e&&getComputedStyle(e).outlineStyle!=='none');if(!skip)failures.push({label,skip});
+                await p.keyboard.press('Enter');if(!p.url().endsWith('#atlas'))failures.push({label,skipActivation:p.url()});
+                const locale=p.locator('.site-header__locale');const href=await locale.getAttribute('href');if(href!==(lang==='ru'?'/insights/':'/ru/insights/'))failures.push({label,locale:href});
+                await p.goto(root+href);if(!p.url().startsWith(root+href)||!await p.locator('#atlas').count())failures.push({label,localeNavigation:p.url()});
+              }
+              const ownNetwork=network.filter(x=>x.url.startsWith(root)&&x.error!=='net::ERR_ABORTED');if(errors.length||ownNetwork.length)failures.push({label,errors,ownNetwork});
+              results.push({label,...d,errors,network});console.log('C4_BROWSER',label,JSON.stringify(d));
+            }catch(e){failures.push({label,error:String(e)})}finally{await ctx.close()}
+          }
+          (async()=>{await Promise.all([['chromium',chromium],['webkit',webkit]].map(async([name,engine])=>{const b=await engine.launch();for(const lang of ['en','ru']){for(const [w,h] of [[1920,1080],[1440,900],[768,1024],[390,844],[320,740],[844,390]])await scenario(b,name,lang,w,h,'normal');for(const w of [390,320])await scenario(b,name,lang,w,844,'text200');await scenario(b,name,lang,320,740,'nojs')}await b.close()}));fs.writeFileSync(out+'/browser.json',JSON.stringify({results,failures},null,2));console.log('C4_BROWSER_TOTAL',results.length,'scenarios',failures.length,'failures');if(failures.length){console.error(JSON.stringify(failures));process.exitCode=1}})().catch(e=>{console.error(e);process.exitCode=1});
+          JS
+          node /tmp/c4-browser.cjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: insights-hub-r5-c4-evidence
+          path: /tmp/c4-evidence/
+          if-no-files-found: warn

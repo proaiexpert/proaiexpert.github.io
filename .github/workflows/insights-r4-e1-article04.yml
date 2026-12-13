@@ -13,12 +13,12 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: d0fa3bdba38fab9c2f318cde323ab97aee6605b8
+          ref: d865d11c1334f7056104553ba3355bd3814a9d94
           fetch-depth: 0
       - name: Clean Jekyll builds and canonical validators
         run: |
           set -euo pipefail
-          test "$(git rev-parse HEAD)" = d0fa3bdba38fab9c2f318cde323ab97aee6605b8
+          test "$(git rev-parse HEAD)" = d865d11c1334f7056104553ba3355bd3814a9d94
           export GEM_HOME="$(ruby -e 'puts Gem.user_dir')"
           export PATH="$GEM_HOME/bin:$PATH"
           gem install --user-install jekyll -v 4.3.4 --no-document
@@ -39,7 +39,7 @@ jobs:
           import re,subprocess,json,hashlib
           from pathlib import Path
           from bs4 import BeautifulSoup
-          base='fd71f1af12b899d6f0835209f4753c1a8e096ad1';head='d0fa3bdba38fab9c2f318cde323ab97aee6605b8'
+          base='fd71f1af12b899d6f0835209f4753c1a8e096ad1';head='d865d11c1334f7056104553ba3355bd3814a9d94'
           routes=['/insights/ai-ready-website-for-business/','/ru/insights/ai-ready-sayt-dlya-biznesa/']
           paths=[r[1:]+'index.html' for r in routes]
           assert set(subprocess.check_output(['git','diff','--name-only',base,head],text=True).splitlines())==set(paths)
@@ -158,7 +158,7 @@ jobs:
           find . -mindepth 1 -maxdepth 1 ! -name .git -exec rm -rf -- {} +
           cp -a "$tmp"/. .
           git add -A
-          git commit -m 'preview: Insights R4-E1 compiled from d0fa3bdba38fab9c2f318cde323ab97aee6605b8'
+          git commit -m 'preview: Insights R4-E1 compiled from d865d11c1334f7056104553ba3355bd3814a9d94'
           git push origin "HEAD:refs/heads/$dest"
           echo "E1_COMPILED_SHA=$(git rev-parse HEAD)"
       - name: Verify deployed content both Article04 routes

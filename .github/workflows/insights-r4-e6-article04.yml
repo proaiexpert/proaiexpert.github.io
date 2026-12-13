@@ -235,7 +235,7 @@ jobs:
             assert s0.select_one(sel).decode()==s1.select_one(sel).decode()
            assert not any('noindex' in m.get('content','').lower() for m in s1.select('meta[name="robots"]'))
            assert s0.select_one('.home-footer-golden-r3__cta').decode()==s1.select_one('.home-footer-golden-r3__cta').decode()
-           assert any('2026-12-12' in str(t) or 'December 12, 2026' in t.get_text() or '12 декабря 2026' in t.get_text() for t in s1.select('time'))
+           meta=s1.select_one('.insight-v2-article__meta');assert meta.select_one('time')['datetime']=='2026-06-16' and ('Updated 2026-12-12' if j==0 else 'Обновлено 2026-12-12') in meta.get_text(' ',strip=True)
            print('E6_ARTICLE',p,'exact accepted body; 25 cells,5 headers,1 caption,6 layers,5 mobile stages,4 boundaries,11 principles; metadata, dates, author and footer PASS')
           assets={p.relative_to(before).as_posix() for p in (before/'assets').rglob('*') if p.is_file()}
           assets1={p.relative_to(after).as_posix() for p in (after/'assets').rglob('*') if p.is_file()}

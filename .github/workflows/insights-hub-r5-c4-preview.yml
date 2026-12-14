@@ -1,4 +1,4 @@
-name: Insights Hub R5 C6 comparative preview and QA
+name: Insights Hub R5 C8 targeted preview and QA
 on:
   push:
     branches: [qa/insights-hub-r5-c4]
@@ -15,53 +15,14 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     env:
-      SOURCE_SHA: 29b1f89813e81099b457211522d5783cb545a46d
+      SOURCE_SHA: 096b9bf9a2b290b3c220184544059a3fdf627882
       BASE_SHA: 6cedb8a5420db94f39d564c4e84c0b2af4d07706
       COMPILED_BRANCH: agent/insights-hub-r5-c4-compiled
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: 29b1f89813e81099b457211522d5783cb545a46d
+          ref: 096b9bf9a2b290b3c220184544059a3fdf627882
           fetch-depth: 0
-      - name: Generate and commit Hub-only responsive art
-        run: |
-          set -euo pipefail
-          test "$(git rev-parse HEAD)" = "$SOURCE_SHA"
-          python -m pip install pillow --quiet
-          mkdir -p /tmp/c4-evidence
-          python - <<'PY'
-          from pathlib import Path
-          from PIL import Image
-          import hashlib,json
-          root=Path('assets/img/insights'); dest=root/'hub-r5'; dest.mkdir(exist_ok=True)
-          originals=sorted(p for p in root.glob('article*-hero*.webp') if p.is_file())
-          assert len(originals)==9, originals
-          manifest=[]
-          for p in originals:
-            raw=p.read_bytes(); sha=hashlib.sha256(raw).hexdigest()
-            with Image.open(p) as im:
-              im.load(); w,h=im.size
-              for width in [320,640,960,1280]:
-                if width>=w: continue
-                target=dest/(p.stem+'-'+str(width)+'.webp')
-                resized=im.convert('RGB').resize((width,round(h*width/w)),Image.Resampling.LANCZOS)
-                resized.save(target,'WEBP',quality=85,method=6)
-                with Image.open(target) as check: check.load(); assert check.width==width
-                manifest.append(dict(original=str(p),original_sha256=sha,original_bytes=len(raw),variant=str(target),width=width,height=resized.height,bytes=target.stat().st_size,sha256=hashlib.sha256(target.read_bytes()).hexdigest()))
-            assert hashlib.sha256(p.read_bytes()).hexdigest()==sha
-          Path('/tmp/c4-evidence/artwork.json').write_text(json.dumps(manifest,indent=2))
-          print('C6_DERIVATIVES',len(manifest),sum(x['bytes'] for x in manifest))
-          PY
-          git config user.name 'github-actions[bot]'
-          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
-          git add assets/img/insights/hub-r5/
-          if ! git diff --cached --quiet; then
-            test "$(git ls-remote origin refs/heads/agent/insights-hub-r5-c4-live-preview | cut -f1)" = "$SOURCE_SHA"
-            git commit -m 'perf(insights): add C6 responsive derivatives of nine approved covers'
-            git push origin HEAD:refs/heads/agent/insights-hub-r5-c4-live-preview
-          fi
-          echo "SOURCE_SHA=$(git rev-parse HEAD)" >> "$GITHUB_ENV"
-          echo "C6_SOURCE_SHA=$(git rev-parse HEAD)"
       - name: Build exact Jekyll source and validate
         run: |
           set -euo pipefail
@@ -100,12 +61,18 @@ jobs:
           added={p.relative_to(root).as_posix() for p in (root/'assets').rglob('*') if p.is_file()}-{p.as_posix() for p in assets}
           assert added=={'assets/css/insights-hub-r5.css'}|{p.relative_to(root).as_posix() for p in (root/'assets/img/insights/hub-r5').glob('*.webp')},added
           assert h(old/'sitemap.xml')==h(root/'sitemap.xml')
+          c6='af3b077bf17bec35132ec4d9e08939a29a4d9e27'
+          c8_delta=subprocess.check_output(['git','diff','--name-only',c6,os.environ['SOURCE_SHA']],text=True).splitlines()
+          assert set(c8_delta)=={'_layouts/insights-hub-r5.html','assets/css/insights-hub-r5.css'}|{'_includes/insights/hub-r5-'+x+'.html' for x in ['masthead','artwork','featured','record','paths']},c8_delta
           result=[]
           for lang,route in zip(['en','ru'],routes):
             p=root/route.strip('/')/'index.html'; raw=p.read_text()
             s=BeautifulSoup(raw,'html5lib')
-            assert s.html['lang']==lang and s.select_one('#atlas[data-hub-revision="C6-R1"]')
+            assert s.html['lang']==lang and s.select_one('#atlas[data-hub-revision="C8-R1"]')
             assert len(s.select('#atlas h1'))==1
+            assert s.select_one('#mast-title').get_text(strip=True)==('Обоснованные решения для бизнеса.' if lang=='ru' else 'Informed business decisions.')
+            lead=s.select_one('.feature-lead .lead-link'); assert lead and lead.select_one('img') and lead.select_one('h3') and not lead.select('a,button,input') and lead['aria-labelledby']=='lead-title'
+            assert lead['href']==next(x for x in reg if x['publication_index']==13)[lang]['route']
             for sel in ['link[rel="canonical"]','meta[property="og:image"]','meta[property="og:image:width"]','meta[property="og:image:height"]','meta[property="og:image:alt"]','meta[name="twitter:image"]','link[href*="insights-hub-r5.css"]']:
               tags=s.select(sel); assert len(tags)==1 and tags[0].find_parent('head'),(lang,sel,len(tags))
             assert all(x.find_parent('head') for x in s.select('link[rel="stylesheet"]'))
@@ -167,7 +134,7 @@ jobs:
           cp -a "$tmp"/. .
           git add -A
           if ! git diff --cached --quiet; then
-            git commit -m "preview: Decision Atlas C6 compiled from $SOURCE_SHA"
+            git commit -m "preview: Decision Atlas C8 compiled from $SOURCE_SHA"
             git push origin "HEAD:refs/heads/$COMPILED_BRANCH"
           fi
           echo "C4_COMPILED_SHA=$(git rev-parse HEAD)"
@@ -213,18 +180,18 @@ jobs:
           Path('/tmp/c4-evidence/deployment.json').write_text(json.dumps(data,indent=2))
           with open(os.environ['GITHUB_ENV'],'a') as f:f.write('PREVIEW_BASE='+base+'\n')
           PY
-      - name: Actual C4 versus C6 deployed browser QA
+      - name: Actual C6 versus C8 deployed browser QA
         run: |
           set -euo pipefail
           npm install --prefix /tmp/c4pw --no-audit --no-fund --no-save playwright@1.56.1
           npx --prefix /tmp/c4pw playwright install --with-deps chromium webkit
           cat >/tmp/c6-browser.cjs <<'JS'
           const {chromium,webkit}=require('/tmp/c4pw/node_modules/playwright'),fs=require('fs');
-          const root=process.env.PREVIEW_BASE,out='/tmp/c4-evidence',results=[],failures=[],baseline='https://18673f5a.proaiexpert-github-io.pages.dev';
+          const root=process.env.PREVIEW_BASE,out='/tmp/c4-evidence',results=[],failures=[],baseline='https://b384208d.proaiexpert-github-io.pages.dev';
           const route=l=>l==='ru'?'/ru/insights/':'/insights/';
           const ck=(v,label,data)=>{if(!v)failures.push({label,data})};
-          async function scenario(b,engine,lang,w,h,mode,version='c6',dpr=1){
-           const host=version==='c4'?baseline:root,label=[version,engine,lang,w,mode,dpr].join('-'),ctx=await b.newContext({viewport:{width:w,height:h},deviceScaleFactor:dpr,reducedMotion:'reduce',javaScriptEnabled:mode!=='nojs'});
+          async function scenario(b,engine,lang,w,h,mode,version='c8',dpr=1){
+           const host=version==='c6'?baseline:root,label=[version,engine,lang,w,mode,dpr].join('-'),ctx=await b.newContext({viewport:{width:w,height:h},deviceScaleFactor:dpr,hasTouch:w<=430,reducedMotion:'reduce',javaScriptEnabled:mode!=='nojs'});
            const p=await ctx.newPage(),errors=[],network=[],imageResponses=[],pending=[];p.on('pageerror',e=>errors.push(String(e)));p.on('requestfailed',r=>network.push({url:r.url(),error:r.failure()?.errorText}));p.on('response',r=>{if(r.status()>=400)network.push({url:r.url(),status:r.status()});if(r.url().includes('/assets/img/insights/')&&r.request().resourceType()==='image')pending.push(r.body().then(buf=>imageResponses.push({url:r.url(),bytes:buf.length})).catch(()=>{}))});
            try{
            const res=await p.goto(host+route(lang),{waitUntil:'load',timeout:60000});await p.evaluate(()=>document.fonts.ready);await p.waitForTimeout(300);
@@ -232,34 +199,62 @@ jobs:
            const initial=await timing();await Promise.all(pending.slice());const initialBodies=imageResponses.slice();
            const leadState=await p.locator('.feature-lead img').evaluate(e=>({src:e.currentSrc,complete:e.complete,priority:e.fetchPriority,loading:e.loading,renderWidth:e.getBoundingClientRect().width}));
            if(mode==='text200')await p.evaluate(()=>{const n=[...document.querySelectorAll('#atlas *')],sz=n.map(e=>parseFloat(getComputedStyle(e).fontSize));n.forEach((e,i)=>e.style.fontSize=sz[i]*2+'px')});
-           const geom=()=>p.evaluate(()=>{const box=s=>{const e=document.querySelector(s);if(!e)return null;const r=e.getBoundingClientRect();return {y:r.top+scrollY,h:r.height,w:r.width,bottom:r.bottom+scrollY}};return {full:document.documentElement.scrollHeight,main:box('#atlas'),lead:box('.feature-lead h3'),firstLink:box('.feature-lead h3 a'),catalog:box('#catalog'),sections:Object.fromEntries(['.mast','#featured','.edition','#topics','#paths','#catalog','.end-note'].map(s=>[s,box(s)])),font:getComputedStyle(document.querySelector('#atlas')).fontFamily,inter:document.fonts.check('14px Inter'),loadedFonts:[...document.fonts].filter(f=>f.status==='loaded').map(f=>f.family)}});
+           const geom=()=>p.evaluate(()=>{const box=s=>{const e=typeof s==='string'?document.querySelector(s):s;if(!e)return null;const r=e.getBoundingClientRect();return {y:r.top+scrollY,h:r.height,w:r.width,bottom:r.bottom+scrollY}};return {full:document.documentElement.scrollHeight,main:box('#atlas'),lead:box('.feature-lead h3'),firstLink:box('.feature-lead .lead-link')||box('.feature-lead h3 a'),leadArt:box('.feature-lead .art'),supportArt:box('.support .art'),h1:box('#mast-title'),intro:box('.mast-main p'),catalog:box('#catalog'),recordGeometry:[...document.querySelectorAll('#catalog .record')].map(e=>({id:e.dataset.articleId,record:box(e),art:box(e.querySelector('.art')),title:box(e.querySelector('h4')),dek:box(e.querySelector('.dek')),dates:box(e.querySelector('.dates')),font:getComputedStyle(e.querySelector('.dek')).fontSize})),sections:Object.fromEntries(['.mast','#featured','.edition','#topics','#paths','#catalog','.end-note'].map(s=>[s,box(s)])),font:getComputedStyle(document.querySelector('#atlas')).fontFamily,inter:document.fonts.check('14px Inter'),loadedFonts:[...document.fonts].filter(f=>f.status==='loaded').map(f=>f.family)}});
            const geometry=await geom();
            const imgs=await p.locator('#atlas img').all();for(const im of imgs){await im.scrollIntoViewIfNeeded();await im.evaluate(e=>e.decode())}await Promise.all(pending.slice());const full=await timing();
            await p.evaluate(()=>scrollTo(0,0));await p.waitForTimeout(80);
            const d=await p.evaluate(()=>({vw:document.documentElement.clientWidth,doc:document.documentElement.scrollWidth,main:document.querySelector('#atlas').scrollWidth,records:document.querySelectorAll('#catalog .record').length,art:document.querySelectorAll('#catalog .art img').length,slots:document.querySelectorAll('#catalog .art').length,broken:[...document.querySelectorAll('#atlas a[href^="#"]')].filter(a=>!document.getElementById(a.hash.slice(1))).map(a=>a.hash),head:[...document.querySelectorAll('link[rel="stylesheet"],meta[property^="og:"]')].every(e=>e.parentElement===document.head),badImages:[...document.querySelectorAll('#atlas img')].filter(e=>!e.complete||!e.naturalWidth).map(e=>e.src),overflow:[...document.querySelectorAll('#atlas .record,#atlas .support,#atlas .mast-main,#atlas .category')].filter(e=>e.scrollWidth>e.clientWidth+2).map(e=>e.className),images:[...document.querySelectorAll('#atlas img')].map(e=>({src:e.currentSrc,renderWidth:e.getBoundingClientRect().width,naturalWidth:e.naturalWidth,srcset:e.srcset,sizes:e.sizes}))}));
-           if(version==='c6')ck(res.status()===200&&d.doc<=d.vw+2&&d.main<=d.vw+2&&d.records===13&&d.art===9&&d.slots===13&&!d.broken.length&&d.head&&!d.badImages.length&&!d.overflow.length&&d.images.every(i=>i.srcset&&i.sizes),label,d);
-           if(mode==='normal'&&dpr===1&&w!==1920){
-            await p.screenshot({path:out+'/'+label+'-full.png',fullPage:true,animations:'disabled'});
+           if(version==='c8')ck(res.status()===200&&d.doc<=d.vw+2&&d.main<=d.vw+2&&d.records===13&&d.art===9&&d.slots===13&&!d.broken.length&&d.head&&!d.badImages.length&&!d.overflow.length&&d.images.every(i=>i.srcset&&i.sizes),label,d);
+           if(mode==='normal'&&dpr===1){
+            if([1920,1440,1366,1280,768,390,375,320,844].includes(w))await p.screenshot({path:out+'/'+label+'-full.png',fullPage:true,animations:'disabled'});
             await p.screenshot({path:out+'/'+label+'-first.png',animations:'disabled'});
-            for(const [sel,name] of [['#featured','featured'],['#topics','transition'],['#paths','paths'],['#catalog','catalog'],['.end-note','footer-transition']]){
-             await p.locator(sel).scrollIntoViewIfNeeded();if(sel==='#topics'||sel==='.end-note'){await p.evaluate(s=>{const e=document.querySelector(s);scrollTo(0,Math.max(0,e.getBoundingClientRect().top+scrollY-110))},sel);await p.screenshot({path:out+'/'+label+'-'+name+'.png',animations:'disabled'})}else await p.locator(sel).screenshot({path:out+'/'+label+'-'+name+'.png',animations:'disabled'});
+            if([1440,1366,1280,390,375,320].includes(w)){
+             for(const [sel,name] of [['#featured','featured'],['#paths','paths-collapsed'],['#catalog .record[data-article-id="first-automation-roi"]','record-07'],['#catalog .record[data-article-id="ai-agent-vs-automation"]','record-08']]){
+              await p.locator(sel).scrollIntoViewIfNeeded();await p.locator(sel).screenshot({path:out+'/'+label+'-'+name+'.png',animations:'disabled'});
+             }
             }
+           }
+           if(mode==='normal'&&dpr===2){
+            for(const [sel,name] of [['.feature-lead .art','lead-art'],['.support .art','support-art'],['#catalog .record[data-article-id="first-automation-roi"]','catalog-art']]){
+             const e=p.locator(sel).first();await e.scrollIntoViewIfNeeded();await e.screenshot({path:out+'/'+label+'-'+name+'.png',animations:'disabled'});
+            }
+           }
+           if(version==='c8'){
+            const lead=p.locator('.feature-lead .lead-link');ck(await lead.count()===1&&await lead.locator('img').count()===1&&await lead.locator('h3').count()===1&&await lead.locator('a,button,input,[tabindex]').count()===0,label+' semantic lead link',null);
+            ck((await lead.getAttribute('aria-labelledby'))==='lead-title'&&await lead.getAttribute('href')!==null,label+' accessible name',null);
+            ck(await p.locator('#mast-title').innerText()===(lang==='ru'?'Обоснованные решения для бизнеса.':'Informed business decisions.'),label+' headline',null);
+            if(mode==='normal'&&w>=361&&w<=760){const bad=geometry.recordGeometry.filter(x=>x.dek.w<x.record.w-2||x.dates.w<x.record.w-2||Math.abs(x.art.y-x.title.y)>65);ck(!bad.length,label+' hybrid',bad)}
+            if(mode==='normal'&&w===320){ck(geometry.recordGeometry.every(x=>x.art.w>=x.record.w-2&&x.title.y>=x.art.bottom-1),label+' stacked',geometry.recordGeometry)}
+            if(mode==='normal'&&w>=1280){ck(geometry.firstLink.y<h&&geometry.firstLink.h>44,label+' laptop entry',geometry.firstLink)}
+            if(mode==='nojs'){const d=p.locator('#paths details').first();await d.locator('summary').click();ck(await d.evaluate(e=>e.open),label+' nojs details',null);ck((await lead.getAttribute('href')).startsWith('/'),label+' nojs lead href',null)}
            }
            let focus=[];
-           if(version==='c6'&&mode==='normal'&&w===390&&dpr===1){
+           if(version==='c8'&&mode==='normal'&&w===390&&dpr===1){
             await p.goto(host+route(lang),{waitUntil:'load'});await p.keyboard.press('Tab');ck(await p.locator('.atlas-skip').evaluate(e=>document.activeElement===e&&getComputedStyle(e).outlineStyle!=='none'),label+' skip',null);await p.keyboard.press('Enter');ck(p.url().endsWith('#atlas'),label+' skip activation',p.url());
-            for(const sel of ['.quick a','#topics .topic','#paths summary','#catalog .record h4 a']){
+            for(const sel of ['.quick a','.lead-link','#topics .topic','#paths summary','#catalog .record h4 a']){
              const e=p.locator(sel).first();await e.focus();await e.scrollIntoViewIfNeeded();const info=await e.evaluate(el=>{const rgb=x=>x.match(/[\d.]+/g).slice(0,3).map(Number),lum=c=>rgb(c).map(x=>x/255).map(x=>x<=.04045?x/12.92:((x+.055)/1.055)**2.4).reduce((v,x,i)=>v+x*[.2126,.7152,.0722][i],0);let bg=el;while(bg&&['rgba(0, 0, 0, 0)','transparent'].includes(getComputedStyle(bg).backgroundColor))bg=bg.parentElement;const cs=getComputedStyle(el),a=lum(cs.outlineColor),b=lum(getComputedStyle(bg).backgroundColor),r=el.getBoundingClientRect();return {outline:cs.outlineColor,background:getComputedStyle(bg).backgroundColor,ratio:(Math.max(a,b)+.05)/(Math.min(a,b)+.05),visible:cs.outlineStyle!=='none'&&parseFloat(cs.outlineWidth)>=2,focused:document.activeElement===el,width:r.width,height:r.height}});focus.push({selector:sel,...info});ck(info.ratio>=3&&info.visible&&info.focused&&info.height>=44,label+' focus '+sel,info);
             }
+            const lead=p.locator('.lead-link'),leadHref=await lead.getAttribute('href');
+            await lead.focus();await lead.scrollIntoViewIfNeeded();await lead.screenshot({path:out+'/'+label+'-lead-focus.png',animations:'disabled'});
+            await p.keyboard.press('Enter');await p.waitForURL(host+leadHref);ck(p.url()===host+leadHref,label+' lead keyboard navigation',p.url());
+            await p.goto(host+route(lang),{waitUntil:'load'});await p.locator('.lead-link img').tap();await p.waitForURL(host+leadHref);ck(p.url()===host+leadHref,label+' lead touch artwork',p.url());
+            await p.goto(host+route(lang),{waitUntil:'load'});await p.locator('.lead-link h3').click();await p.waitForURL(host+leadHref);ck(p.url()===host+leadHref,label+' lead mouse title',p.url());
+            await p.goto(host+route(lang),{waitUntil:'load'});
             for(const path of await p.locator('#paths details').all()){const summary=path.locator('summary');await summary.focus();await p.keyboard.press('Enter');ck(await path.evaluate(e=>e.open),label+' disclosure keyboard',null);for(const a of await path.locator('li a').all())ck(await a.getAttribute('href')&&!(await a.getAttribute('href')).startsWith('#'),label+' direct path',await a.getAttribute('href'));await summary.focus();await p.keyboard.press('Enter')}
-            const href=await p.locator('.site-header__locale').getAttribute('href');ck(href===route(lang==='ru'?'en':'ru'),label+' locale',href);await p.goto(host+href);ck(await p.locator('#atlas[data-hub-revision="C6-R1"]').count()===1,label+' language navigation',p.url());
+            const all=await p.locator('#paths details').all();
+            await all[0].locator('summary').click();await p.locator('#paths').screenshot({path:out+'/'+label+'-paths-one-open.png',animations:'disabled'});await all[1].locator('summary').click();
+            ck(await p.locator('#paths details[open]').count()===2,label+' multiple open',null);
+            ck(await p.evaluate(()=>document.documentElement.scrollWidth===document.documentElement.clientWidth),label+' expanded overflow',null);
+            await p.locator('#paths').screenshot({path:out+'/'+label+'-paths-two-open.png',animations:'disabled'});
+            const href=await p.locator('.site-header__locale').getAttribute('href');ck(href===route(lang==='ru'?'en':'ru'),label+' locale',href);await p.goto(host+href);ck(await p.locator('#atlas[data-hub-revision="C8-R1"]').count()===1,label+' language navigation',p.url());
            }
-           const own=network.filter(x=>x.url.startsWith(host)&&!String(x.error).includes('ABORT'));if(version==='c6')ck(!errors.length&&!own.length,label+' network',{errors,own});
+           const own=network.filter(x=>x.url.startsWith(host)&&!String(x.error).includes('ABORT'));if(version==='c8')ck(!errors.length&&!own.length,label+' network',{errors,own});
            const sum=(a,k)=>a.reduce((v,x)=>v+(x[k]||0),0);const report={label,version,engine,lang,w,h,dpr,mode,geometry,leadState,initial:{requests:initial.length,transfer:sum(initial,'transfer'),encoded:sum(initial,'encoded'),body:sum(initialBodies,'bytes'),resources:initial},full:{requests:full.length,transfer:sum(full,'transfer'),encoded:sum(full,'encoded'),body:sum(imageResponses,'bytes'),resources:full},focus,...d,errors,network};results.push(report);
-           console.log('C6_GEOMETRY',label,JSON.stringify({full:geometry.full,main:geometry.main?.h,lead:geometry.lead?.y,firstLink:geometry.firstLink?.y,catalog:geometry.catalog?.y,initial:report.initial.transfer,fullBytes:report.full.transfer,initialBody:report.initial.body,fullBody:report.full.body,font:geometry.loadedFonts,focus:focus.map(x=>x.ratio),doc:d.doc,viewport:d.vw}));
+           console.log('C8_GEOMETRY',label,JSON.stringify({full:geometry.full,main:geometry.main?.h,lead:geometry.lead?.y,firstLink:geometry.firstLink?.y,catalog:geometry.catalog?.y,catalogH:geometry.catalog?.h,leadBottom:geometry.lead?.bottom,leadArt:geometry.leadArt?.w,supportArt:geometry.supportArt?.w,recordArt:geometry.recordGeometry?.[0]?.art?.w,recordText:geometry.recordGeometry?.[0]?.dek?.w,h1:geometry.h1?.h,initial:report.initial.transfer,fullBytes:report.full.transfer,initialBody:report.initial.body,fullBody:report.full.body,font:geometry.loadedFonts,focus:focus.map(x=>x.ratio),doc:d.doc,viewport:d.vw}));
            }catch(e){failures.push({label,error:String(e)})}finally{await ctx.close()}
           }
-          (async()=>{await Promise.all([['chromium',chromium],['webkit',webkit]].map(async([name,engine])=>{const b=await engine.launch();for(const lang of ['en','ru']){for(const version of ['c4','c6']){for(const [w,h] of [[1920,1080],[1440,900],[768,1024],[390,844],[320,740],[844,390]])await scenario(b,name,lang,w,h,'normal',version);await scenario(b,name,lang,390,844,'normal',version,2)}for(const w of [390,320])await scenario(b,name,lang,w,844,'text200');await scenario(b,name,lang,320,740,'nojs')}await b.close()}));fs.writeFileSync(out+'/browser.json',JSON.stringify({results,failures},null,2));console.log('C6_BROWSER_TOTAL',results.filter(x=>x.version==='c6'&&x.dpr===1).length,'regression scenarios',results.length,'total',failures.length,'failures');if(failures.length){console.error(JSON.stringify(failures));process.exitCode=1}})().catch(e=>{console.error(e);process.exitCode=1});
+          (async()=>{await Promise.all([['chromium',chromium],['webkit',webkit]].map(async([name,engine])=>{const b=await engine.launch();for(const lang of ['en','ru']){for(const version of ['c6','c8']){for(const [w,h] of [[1920,1080],[1440,900],[1366,768],[1280,800],[768,1024],[430,932],[414,896],[390,844],[375,812],[360,800],[320,740],[844,390]])await scenario(b,name,lang,w,h,'normal',version);await scenario(b,name,lang,390,844,'normal',version,2);await scenario(b,name,lang,1440,900,'normal',version,2)}for(const w of [390,320])await scenario(b,name,lang,w,844,'text200');await scenario(b,name,lang,320,740,'nojs')}await b.close()}));fs.writeFileSync(out+'/browser.json',JSON.stringify({results,failures},null,2));console.log('C8_BROWSER_TOTAL',results.filter(x=>x.version==='c8'&&x.dpr===1&&(x.mode!=='normal'||[1920,1440,768,390,320,844].includes(x.w))).length,'regression scenarios',results.length,'total',failures.length,'failures');if(failures.length){console.error(JSON.stringify(failures));process.exitCode=1}})().catch(e=>{console.error(e);process.exitCode=1});
+          
           
           JS
           node /tmp/c6-browser.cjs
@@ -284,16 +279,16 @@ jobs:
           (out/'links.json').write_text(json.dumps(rows,indent=2));assert all(x['status']==200 and x['final'].startswith(base) for x in rows),rows
           for engine in ['chromium','webkit']:
             for lang in ['en','ru']:
-              for w in [1440,390,320,768,844]:
-                paths=[out/f'{v}-{engine}-{lang}-{w}-normal-1-first.png' for v in ['c4','c6']]
+              for w in [1920,1440,1366,1280,768,390,375,320,844]:
+                paths=[out/f'{v}-{engine}-{lang}-{w}-normal-1-first.png' for v in ['c6','c8']]
                 if not all(p.exists() for p in paths):continue
                 im=[Image.open(p).convert('RGB') for p in paths];scale=min(1,700/im[0].width);im=[x.resize((round(x.width*scale),round(x.height*scale))) for x in im]
-                board=Image.new('RGB',(im[0].width+im[1].width+24,max(x.height for x in im)+36),'#252e32');d=ImageDraw.Draw(board);d.text((8,10),'C4 baseline',fill='white');d.text((im[0].width+24,10),'C6 controlled hybrid',fill='white');board.paste(im[0],(0,36));board.paste(im[1],(im[0].width+24,36));board.save(out/f'compare-{engine}-{lang}-{w}.jpg',quality=88)
-          print('C6_LIVE_LINKS',len(rows),'PASS')
+                board=Image.new('RGB',(im[0].width+im[1].width+24,max(x.height for x in im)+36),'#252e32');d=ImageDraw.Draw(board);d.text((8,10),'C6 baseline',fill='white');d.text((im[0].width+24,10),'C8 final polish',fill='white');board.paste(im[0],(0,36));board.paste(im[1],(im[0].width+24,36));board.save(out/f'compare-{engine}-{lang}-{w}.jpg',quality=88)
+          print('C8_LIVE_LINKS',len(rows),'PASS')
           PY
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: insights-hub-r5-c6-evidence
+          name: insights-hub-r5-c8-evidence
           path: /tmp/c4-evidence/
           if-no-files-found: warn

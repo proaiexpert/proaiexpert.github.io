@@ -60,9 +60,10 @@ jobs:
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
           git add assets/img/insights/hub-r5/article05-hero-{320,640,960,1280}.webp
           test "$(git diff --cached --name-only | wc -l)" = 4
-          git commit -m 'R4-F4: four Article05 Hub responsive WebP derivatives'
-          source="$(git rev-parse HEAD)"
           git fetch --no-tags --depth=1 origin "$F4_BASE" "$F4_ACCEPTED"
+          tree="$(git write-tree)"
+          source="$(printf '%s\n' 'R4-F4: integrate approved Article05 masters, A3 metadata and four R5 derivatives' | git commit-tree "$tree" -p "$F4_ACCEPTED")"
+          git checkout --detach "$source"
           git diff --name-only "$F4_BASE" "$source" | sort > /tmp/f4-paths
           python - <<'PY'
           import json

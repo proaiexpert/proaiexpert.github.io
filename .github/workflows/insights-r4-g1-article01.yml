@@ -13,12 +13,12 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: f92bc5b0ea9f5d063137a93809ac2394bb523d6f
+          ref: 7e278a3ed1e8946661ee12276d3db623a731f751
           fetch-depth: 1
       - name: Clean canonical candidate and baseline
         run: |
           set -euo pipefail
-          test "$(git rev-parse HEAD)" = f92bc5b0ea9f5d063137a93809ac2394bb523d6f
+          test "$(git rev-parse HEAD)" = 7e278a3ed1e8946661ee12276d3db623a731f751
           export GEM_HOME="$(ruby -e 'puts Gem.user_dir')"
           export PATH="$GEM_HOME/bin:$PATH"
           gem install --user-install jekyll -v 4.3.4 --no-document
@@ -48,7 +48,7 @@ jobs:
            if not ok:print('FAIL',name,flush=True)
           def sha(p):return hashlib.sha256(p.read_bytes()).hexdigest()
           def norm(e):return ' '.join(e.stripped_strings)
-          changed=subprocess.check_output(['git','diff','--name-only','e0ce8011dded8911dc20e4dbd140457ee63013c8','f92bc5b0ea9f5d063137a93809ac2394bb523d6f'],text=True).splitlines()
+          changed=subprocess.check_output(['git','diff','--name-only','e0ce8011dded8911dc20e4dbd140457ee63013c8','7e278a3ed1e8946661ee12276d3db623a731f751'],text=True).splitlines()
           check('exact two product files',sorted(changed)==sorted(paths))
           html={p.relative_to(a).as_posix() for p in a.rglob('*.html')};html2={p.relative_to(b).as_posix() for p in b.rglob('*.html')}
           assets={p.relative_to(a).as_posix() for p in (a/'assets').rglob('*') if p.is_file()};assets2={p.relative_to(b).as_posix() for p in (b/'assets').rglob('*') if p.is_file()}
@@ -93,7 +93,7 @@ jobs:
            check(lang+' source links scope',all(any(k in x['href'] for x in p.select('a[href]')) for k in ['ecfr.gov','ftc.gov','hhs.gov/hipaa/for-professionals/covered-entities','wa-manage-unassigned-records','webhooks-connection-overrides','call-resource','case-metrics']))
            structures.append(shapes);routes.append(dict(lang=lang,route='/'+path.removesuffix('index.html')))
           check('EN/RU matrix structure parity',structures[0]==structures[1])
-          (out/'routes.json').write_text(json.dumps(routes,indent=2));(out/'static.json').write_text(json.dumps(dict(source='f92bc5b0ea9f5d063137a93809ac2394bb523d6f',baseline='e0ce8011dded8911dc20e4dbd140457ee63013c8',checks=checks,other_html=len(html)-2,existing_assets=len(assets)),indent=2))
+          (out/'routes.json').write_text(json.dumps(routes,indent=2));(out/'static.json').write_text(json.dumps(dict(source='7e278a3ed1e8946661ee12276d3db623a731f751',baseline='e0ce8011dded8911dc20e4dbd140457ee63013c8',checks=checks,other_html=len(html)-2,existing_assets=len(assets)),indent=2))
           bad=[x for x in checks if not x['pass_']]
           print('G01_STATIC',len(checks),'checks',len(bad),'failures',len(html)-2,'unrelated HTML',len(assets),'assets',flush=True)
           assert not bad,bad
@@ -135,7 +135,10 @@ jobs:
             });
             metrics.contrastNormal=await contrast();checks.contrastNormal=metrics.contrastNormal.count>0&&metrics.contrastNormal.failures.length===0;
             await p.screenshot({path:out+'/'+label+'-masthead.png'});
-            await snap(p.locator('[data-g01-map]'),'map');await p.locator('[data-g01-map]').screenshot({path:out+'/'+label+'-map-full.png'});
+            const map=p.locator('[data-g01-map]');await snap(map,'map');
+            const mh=await map.evaluate(e=>e.getBoundingClientRect().height);metrics.mapHeight=mh;
+            checks.mapCompact=w===320?mh<=1050:w===390?mh<=900:true;
+            if(mh>h-130){await map.evaluate(e=>window.scrollBy({top:e.getBoundingClientRect().bottom-innerHeight+25,behavior:'instant'}));await p.waitForTimeout(100);await p.screenshot({path:out+'/'+label+'-map-bottom.png'});}else{await map.screenshot({path:out+'/'+label+'-map-full.png'});}
             const mobile=w<1280;
             let count=0;
             for(const ref of await p.locator('[data-g01-table]').all()){
@@ -194,7 +197,7 @@ jobs:
       - name: Publish isolated immutable compiled preview
         run: |
           set -euo pipefail
-          dest='agent/insights-r4-g1-article01-r2-compiled-20261214'
+          dest='agent/insights-r4-g1-article01-r3-compiled-20261214'
           if git ls-remote --heads origin "refs/heads/$dest" | grep -q .; then echo 'Immutable branch exists; refusing overwrite'; exit 1; fi
           tmp="$(mktemp -d)"
           cp -a _site/. "$tmp/"
@@ -207,7 +210,7 @@ jobs:
           find . -mindepth 1 -maxdepth 1 ! -name .git -exec rm -rf -- {} +
           cp -a "$tmp"/. .
           git add -A
-          git commit -m 'preview: R4-G1 Article01 compiled from f92bc5b0ea9f5d063137a93809ac2394bb523d6f'
+          git commit -m 'preview: R4-G1 Article01 compiled from 7e278a3ed1e8946661ee12276d3db623a731f751'
           git push origin "HEAD:refs/heads/$dest"
           echo "G01_COMPILED_SHA=$(git rev-parse HEAD)"
       - name: Verify immutable HTTP200 noindex exact compiled bytes
@@ -239,7 +242,7 @@ jobs:
            assert res.status_code==200 and not res.history and 'noindex' in res.headers.get('X-Robots-Tag','').lower() and res.content==Path('.'+r['route']+'index.html').read_bytes(),(r,res.status_code,res.headers.get('X-Robots-Tag'))
            return dict(r,status=res.status_code,noindex=res.headers.get('X-Robots-Tag'),exact=True)
           with concurrent.futures.ThreadPoolExecutor(max_workers=6) as p:result=list(p.map(verify,routes))
-          (out/'live-exact.json').write_text(json.dumps(dict(source='f92bc5b0ea9f5d063137a93809ac2394bb523d6f',compiled=sha,base=base,routes=result),indent=2))
+          (out/'live-exact.json').write_text(json.dumps(dict(source='7e278a3ed1e8946661ee12276d3db623a731f751',compiled=sha,base=base,routes=result),indent=2))
           print('G01_LIVE_EXACT',len(result),'HTTP200/noindex/exact bytes')
           
           PY
@@ -248,6 +251,6 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: r4-g1-article01-r2-evidence
+          name: r4-g1-article01-r3-evidence
           path: /tmp/g01-evidence/
           if-no-files-found: error

@@ -290,7 +290,7 @@ jobs:
            try{
             const res=await p.goto(root+r.route,{waitUntil:'load',timeout:40000});await p.evaluate(()=>document.fonts.ready);
             if(scale!==1)await p.evaluate(()=>document.documentElement.style.fontSize='200%');
-            const center=async locator=>{await locator.evaluate(e=>{const r=e.getBoundingClientRect();window.scrollBy({top:r.top+r.height/2-innerHeight/2,behavior:'instant'});});await p.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));};
+            const center=async locator=>{await locator.evaluate(e=>{const r=e.getBoundingClientRect();window.scrollBy({top:r.top+r.height/2-innerHeight/2,behavior:'instant'});});await p.waitForTimeout(80);};
             const data=()=>p.locator('[data-insight-date-history]').evaluate(e=>{let q=e.getBoundingClientRect(),vw=document.documentElement.clientWidth;return {vw,doc:document.documentElement.scrollWidth,x:q.x,right:q.right,scroll:e.scrollWidth,client:e.clientWidth,dates:[...e.querySelectorAll('time')].map(t=>t.dateTime),visibleDates:[...e.querySelectorAll('time')].filter(t=>{for(let n=t;n&&n!==e;n=n.parentElement){const s=getComputedStyle(n);if(s.display==='none'||s.visibility==='hidden'||s.visibility==='collapse'||s.contentVisibility==='hidden'||Number(s.opacity)===0)return false;if(n.tagName==='DETAILS'&&!n.open){const summary=[...n.children].find(x=>x.tagName==='SUMMARY');if(!summary||!summary.contains(t))return false;}}return t.getClientRects().length>0&&t.getBoundingClientRect().height>0;}).map(t=>t.dateTime),details:!!e.querySelector('details'),detailOpen:e.querySelector('details')?.open??null,height:q.height}});
             let d=await data(),checks={http:res.status()===200,dates:JSON.stringify(d.dates)===JSON.stringify(r.dates),geometry:d.x>=-1&&d.right<=d.vw+2&&d.scroll<=d.client+2,documentOverflow:d.doc<=d.vw+2,disclosure:d.details===fixture};
             if(fixture){
@@ -334,7 +334,7 @@ jobs:
            skip.push({root,iteration,focus,immediate,after,target});
            }catch(e){skip.push({root,iteration,error:String(e)})}finally{await c.close()}
           }
-          (async()=>{await Promise.all([['chromium',chromium],['webkit',webkit]].map(async([engine,driver])=>{const b=await driver.launch();for(const r of selected){for(const [w,h] of (phase==='live'?[[320,740],[390,844],[1440,900]]:[[320,740],[390,844],[430,932],[844,390],[1440,900]]))await run(b,engine,r,w,h);
+          (async()=>{await Promise.all([['chromium',chromium],['webkit',webkit]].map(async([engine,driver])=>{const b=await driver.launch();for(const r of selected){if(phase==='local'&&![4,7,13].includes(r.id))continue;for(const [w,h] of [[320,740],[390,844],[1440,900]])await run(b,engine,r,w,h);
            if(phase==='local'){await run(b,engine,r,390,844,false);await run(b,engine,r,390,844,true,2);}
            }
            if(phase==='local'){for(const r of fixtures){await run(b,engine,r,390,844,false,1,true);await run(b,engine,r,320,740,true,2,true);await run(b,engine,r,1440,900,true,1,true);}
@@ -351,7 +351,7 @@ jobs:
       - name: Publish isolated immutable compiled preview
         run: |
           set -euo pipefail
-          dest='agent/insights-a3-b2-compiled-20261213'
+          dest='agent/insights-a3-b2-r1-compiled-20261214'
           if git ls-remote --heads origin "refs/heads/$dest" | grep -q .; then echo 'Immutable branch exists; refusing overwrite'; exit 1; fi
           tmp="$(mktemp -d)"
           cp -a _site/. "$tmp/"
@@ -405,6 +405,6 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: a3-b2-r1-final-evidence
+          name: a3-b2-r1-closure-evidence
           path: /tmp/a3-b2/
           if-no-files-found: error

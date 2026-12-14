@@ -79,7 +79,7 @@ jobs:
            check(lang+' old Related Decisions include and CTA preserved',oldsource.split('{% include insights/related-decisions.html')[1]==source.split('{% include insights/related-decisions.html')[1])
            prose=new.select_one('[data-insight-v2-prose]'); op=old.select_one('[data-insight-v2-prose]')
            anchors=[x.get('id') for x in prose.select('h2[id]')]
-           check(lang+' historical anchors',anchors==[x.get('id') for x in op.select('h2[id]')] and len(anchors)==10)
+           check(lang+' historical anchors',anchors==[x.get('id') for x in op.select('h2[id]')] and anchors==['channel-boundaries','crawl-and-eligibility','evidence-matrix','service-architecture','local-visibility','measurement','action-plan','worked-example','sources','decision','related-decisions-heading'])
            check(lang+' all internal/external links retained',set(x['href'] for x in op.select('a[href]'))<=set(x['href'] for x in prose.select('a[href]')))
            check(lang+' no scripts or artwork',not prose.select('script,img,canvas,iframe'))
            check(lang+' one map four paths',len(prose.select('[data-f05-map] li'))==4)
@@ -209,7 +209,7 @@ jobs:
       - name: Publish isolated immutable compiled preview
         run: |
           set -euo pipefail
-          dest='agent/insights-r4-f1-article05-r1-compiled-20261214'
+          dest='agent/insights-r4-f1-article05-r2-compiled-20261214'
           if git ls-remote --heads origin "refs/heads/$dest" | grep -q .; then echo 'Immutable branch exists; refusing overwrite'; exit 1; fi
           tmp="$(mktemp -d)"
           cp -a _site/. "$tmp/"
@@ -263,6 +263,6 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: r4-f1-article05-r1-evidence
+          name: r4-f1-article05-r2-evidence
           path: /tmp/f05-evidence/
           if-no-files-found: error

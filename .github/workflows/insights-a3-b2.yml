@@ -1,0 +1,392 @@
+name: A3-B2 collection implementation QA
+on:
+  push:
+    branches: [qa/insights-a3-b2-20261213]
+    paths: [.github/workflows/insights-a3-b2.yml]
+permissions:
+  contents: write
+  checks: read
+jobs:
+  qa:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: b3a376249691ef733b44f84be489fa3475d27c90
+          fetch-depth: 0
+      - name: Clean canonical candidate and baseline
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = b3a376249691ef733b44f84be489fa3475d27c90
+          export GEM_HOME="$(ruby -e 'puts Gem.user_dir')"
+          export PATH="$GEM_HOME/bin:$PATH"
+          gem install --user-install jekyll -v 4.3.4 --no-document
+          gem install --user-install webrick --no-document
+          python -m pip install beautifulsoup4 pyyaml pillow requests --quiet
+          mkdir -p /tmp/a3-b2
+          git worktree add --detach /tmp/a3-base 6cedb8a5420db94f39d564c4e84c0b2af4d07706
+          for d in /tmp/a3-base "$PWD"; do
+            (cd "$d"; python scripts/apply-social-preview-defaults.py --mode source --root .; jekyll build --source . --destination _site; python scripts/apply-social-preview-defaults.py --mode site --root _site; python scripts/apply-social-preview-defaults.py --mode check --root _site)
+          done
+          node scripts/verify-proai-cube-integrity-r2.mjs
+          python scripts/validate-site-shell-r1.py --source-root . --site-root _site
+          python scripts/validate-insights-v2-r1.py --source-root . --site-root _site
+      - name: Verify Golden Footer contract generated output
+        run: |
+          python - <<'PY'
+          import re
+          from pathlib import Path
+
+          commercial = [
+              'about/index.html', 'ru/about/index.html',
+              'contact/index.html', 'ru/contact/index.html',
+              'ai-systems/index.html', 'ru/ai-systems/index.html',
+              'websites-branding/index.html', 'ru/websites-branding/index.html',
+          ]
+          portfolio = [
+              'case-studies/index.html', 'ru/case-studies/index.html',
+              'case-studies/financial-stream/index.html', 'ru/case-studies/financial-stream/index.html',
+              'case-studies/alina-horb/index.html', 'ru/case-studies/alina-horb/index.html',
+              'case-studies/local-repair-pro/index.html', 'ru/case-studies/local-repair-pro/index.html',
+          ]
+          editorial = [
+              'insights/index.html', 'ru/insights/index.html',
+              'insights/what-happens-after-a-lead-arrives/index.html',
+              'ru/insights/chto-proiskhodit-posle-zayavki/index.html',
+              'insights/ai-agent-or-automation-what-your-business-actually-needs/index.html',
+              'insights/ai-ready-website-for-business/index.html',
+              'insights/ai-search-optimization-for-service-businesses/index.html',
+              'insights/does-your-service-business-need-a-multilingual-website/index.html',
+              'insights/how-much-does-a-business-website-cost-in-2026-a-strategic-budget-view/index.html',
+              'insights/how-to-evaluate-a-website-proposal/index.html',
+              'insights/process-clarity-comes-before-scalable-automation/index.html',
+              'insights/website-builder-or-custom-website-what-a-service-business-should-choose/index.html',
+              'insights/what-a-premium-website-really-means-for-a-service-business/index.html',
+              'insights/where-automation-delivers-its-first-real-roi/index.html',
+              'insights/why-service-business-websites-fail-to-convert-high-intent-visitors/index.html',
+              'ru/insights/ai-agent-ili-avtomatizatsiya-chto-nuzhno-biznesu/index.html',
+              'ru/insights/ai-ready-sayt-dlya-biznesa/index.html',
+              'ru/insights/ai-search-optimization-dlya-servisnogo-biznesa/index.html',
+              'ru/insights/arkhitektura-konversii-gde-sayt-teryaet-klienta-eshche-do-pervogo-kontakta/index.html',
+              'ru/insights/arkhitektura-vkhodyashchego-potoka-poryadok-v-zayavkakh/index.html',
+              'ru/insights/chto-znachit-premialnyy-sayt-dlya-servisnogo-biznesa/index.html',
+              'ru/insights/ekonomika-proekta-pochemu-otsenka-po-stranitsam-oshibochna/index.html',
+              'ru/insights/gde-avtomatizatsiya-daet-pervuyu-realnuyu-polzu-biznesu/index.html',
+              'ru/insights/kak-proverit-predlozhenie-na-sayt-v-ssha/index.html',
+              'ru/insights/konstruktor-sayta-ili-sayt-na-zakaz-chto-vybrat-servisnomu-biznesu/index.html',
+              'ru/insights/sayt-dlya-russkoyazychnogo-biznesa-v-ssha/index.html',
+          ]
+          golden_homepage = ['index.html', 'ru/index.html']
+
+          families = {
+              'commercial': commercial,
+              'portfolio': portfolio,
+              'editorial': editorial,
+          }
+          required_parts = (
+              'home-footer-golden-r3__main',
+              'home-footer-golden-r3__cta',
+              'home-footer-golden-r3__summary',
+              'home-footer-golden-r3__capabilities',
+              'home-footer-golden-r3__signature',
+              'home-footer-golden-r3__signature-text',
+              'home-footer-golden-r3__bottom',
+              'home-footer-golden-r3__logo',
+              'home-footer-golden-r3__social-rail',
+              'home-footer-golden-r3__locale',
+              'home-footer-golden-r3__copyright',
+          )
+          golden_css = (
+              '/assets/css/home-footer-golden-r3.css',
+              '/assets/css/home-footer-golden-r3-1.css',
+              '/assets/css/home-footer-golden-r3-2-polish.css',
+              '/assets/css/home-footer-golden-r3-3-micro-polish.css',
+              '/assets/css/home-footer-signature-r4.css',
+          )
+          golden_js = (
+              '/assets/js/home-footer-golden-r3.js',
+              '/assets/js/home-footer-signature-r4.js',
+          )
+          canonical_destinations = (
+              'mailto:hello@proai-expert.com',
+              'https://t.me/proAiexpert',
+              'https://github.com/proaiexpert',
+          )
+          unresolved_liquid = (
+              '{% include footer-system/',
+              '{% include home-footer-golden-r3',
+              '{{ footer_',
+          )
+
+          def assert_golden_footer(route, text, expected_family=None, require_canonical=False):
+              if expected_family is not None:
+                  assert text.count(f'data-footer-family="{expected_family}"') == 1, (route, expected_family)
+              if require_canonical:
+                  assert text.count('data-site-footer-canonical="golden-r1"') == 1, route
+              assert text.count('data-home-footer-golden-r3') == 1, route
+              for part in required_parts:
+                  assert text.count(part) >= 1, (route, part)
+              for href in golden_css:
+                  assert text.count(href) == 1, (route, href)
+              for src in golden_js:
+                  assert text.count(src) == 1, (route, src)
+              for destination in canonical_destinations:
+                  assert destination in text, (route, destination)
+              for token in unresolved_liquid:
+                  assert token not in text, (route, token)
+              assert not re.search(r'class=["\'][^"\']*\bsite-footer\b', text, re.IGNORECASE), route
+              assert '/assets/css/footer-system-v1.css' not in text, route
+
+          inner_count = 0
+          en_count = 0
+          ru_count = 0
+          for family, routes in families.items():
+              for route in routes:
+                  text = (Path('_site') / route).read_text(encoding='utf-8')
+                  assert_golden_footer(route, text, expected_family=family, require_canonical=True)
+                  inner_count += 1
+                  if route.startswith('ru/'):
+                      ru_count += 1
+                  else:
+                      en_count += 1
+
+          homepage_count = 0
+          for route in golden_homepage:
+              text = (Path('_site') / route).read_text(encoding='utf-8')
+              assert_golden_footer(route, text)
+              homepage_count += 1
+              if route.startswith('ru/'):
+                  ru_count += 1
+              else:
+                  en_count += 1
+
+          inner_expected = sum(len(routes) for routes in families.values())
+          total_count = inner_count + homepage_count
+          total_expected = inner_expected + len(golden_homepage)
+          assert inner_count == inner_expected, (inner_count, inner_expected)
+          assert homepage_count == len(golden_homepage), (homepage_count, len(golden_homepage))
+          assert total_count == total_expected, (total_count, total_expected)
+
+          print(f'Golden Footer contract verified for {inner_count} inner routes.')
+          print(f'Golden Homepage Footer verified for {homepage_count} routes.')
+          print(f'Language coverage: EN={en_count}, RU={ru_count}.')
+          print(f'Footer verification passed for {total_count} routes total.')
+          PY
+
+      - name: 26 pages metadata, chronology and preservation
+        run: |
+          set -euo pipefail
+          cat >/tmp/a3-static.py <<'PY'
+          import copy, json, hashlib, re, subprocess
+          from pathlib import Path
+          from datetime import date
+          from xml.etree import ElementTree as ET
+          from bs4 import BeautifulSoup as BS
+          from PIL import Image
+          import yaml
+          old=Path('/tmp/a3-base'); site=Path('_site'); baseline=old/'_site'; out=Path('/tmp/a3-b2')
+          reg=yaml.safe_load(Path('_data/insights.yml').read_text()); prev=yaml.safe_load((old/'_data/insights.yml').read_text())
+          stripped=copy.deepcopy(reg)
+          for a in stripped:
+           a.pop('artwork',None)
+           for lang in ('en','ru'):a[lang].pop('revision_history',None)
+          assert stripped==prev, 'Registry original fields changed'
+          assert len(reg)==13 and len({a['id'] for a in reg})==13 and len({a['publication_index'] for a in reg})==13
+          assert [a['publication_index'] for a in reg if a.get('artwork')]==[3,4,6,7,8,10,11,12,13]
+          revisions={4:'2026-10-04',10:'2026-10-15',11:'2026-10-25'}
+          months='января февраля марта апреля мая июня июля августа сентября октября ноября декабря'.split()
+          def fmt(d,lang):
+           t=date.fromisoformat(d)
+           return f'{t.day} {months[t.month-1]} {t.year} г.' if lang=='ru' else f'{t:%B} {t.day}, {t.year}'
+          def sha(p):return hashlib.sha256(p.read_bytes()).hexdigest()
+          def soup(p):return BS(p.read_bytes(),'html.parser')
+          def article(s):
+           return next(x for t in s.select('script[type="application/ld+json"]') for x in json.loads(t.string).get('@graph',[]) if x.get('@type')=='Article')
+          def norm(v):return ' '.join(v.split())
+          sm={u.findtext('{*}loc'):u.findtext('{*}lastmod') for u in ET.parse('sitemap.xml').getroot()}
+          assert Path('sitemap.xml').read_bytes()==(old/'sitemap.xml').read_bytes()
+          routes=[]; checks=[]; artwork=[]; notes={
+          (4,'en'):('Previous editorial review: October 4, 2026. Research and editorial modernization: December 12, 2026.','The latest update includes research and editorial modernization.'),
+          (4,'ru'):('Предыдущая редакция: 4 октября 2026 года. Исследовательская и редакционная модернизация: 12 декабря 2026 года.','Последнее обновление включает исследовательскую и редакционную модернизацию.'),
+          (10,'en'):('Reviewed for substantive publication on 15 October 2026. ',''),
+          (10,'ru'):('Материал существенно переработан 15 октября 2026 года. ',''),
+          (11,'en'):('Historical substantive review: October 25, 2026. Research and editorial modernization: December 12, 2026.','The latest update includes research and editorial modernization.'),
+          (11,'ru'):('Предыдущая существенная редакция: 25 октября 2026 года. Исследовательская и редакционная модернизация: 12 декабря 2026 года.','Последнее обновление включает исследовательскую и редакционную модернизацию.')}
+          for a in reg:
+           n=a['publication_index']; art=a.get('artwork')
+           if art:
+            p=Path(art['hero'].lstrip('/'))
+            with Image.open(p) as im:im.load();assert im.format=='WEBP' and im.size==(art['width'],art['height'])
+            assert sha(p)==sha(old/p)==sha(site/p)
+            artwork.append(dict(id=n,hero=art['hero'],sha256=sha(p),width=art['width'],height=art['height']))
+           for lang in ('en','ru'):
+            l=a[lang]; p=Path(l['route'].lstrip('/')+'index.html'); s=soup(site/p); b=soup(baseline/p)
+            hist=l.get('revision_history',[]); dates=[l['date_published']]+[v['date'] for v in hist]+([l['date_modified']] if l['date_modified']!=l['date_published'] else [])
+            assert l['date_published']<=l['date_modified'] and dates==sorted(set(dates))
+            assert [v['date'] for v in hist]==([revisions[n]] if n in revisions else [])
+            assert all(v['type']=='major_revision' and v['label']==('Существенная редакция' if lang=='ru' else 'Major editorial revision') for v in hist)
+            meta=s.select_one('[data-insight-date-history]'); assert meta
+            times=meta.select('time'); sc=article(s); route='https://proai-expert.com'+l['route']
+            labels=[('Первоначальная публикация' if lang=='ru' else 'Originally published')]+[v['label'] for v in hist]+([('Последнее обновление' if lang=='ru' else 'Last updated')] if len(dates)>len(hist)+1 else [])
+            orig=(old/p).read_text(); curr=p.read_text(); change=notes.get((n,lang))
+            if change:assert orig.count(change[0])==1;orig=orig.replace(*change)
+            assert orig==curr, ('Source body parity',p)
+            bp=b.select_one('[data-insight-v2-prose]'); cp=s.select_one('[data-insight-v2-prose]')
+            expected=str(bp)
+            if change:assert change[0] in expected;expected=expected.replace(*change)
+            og=Path(l['schema_image'].removeprefix('https://proai-expert.com/'))
+            with Image.open(og) as im:im.load();assert im.size==(1200,630)
+            assert sha(og)==sha(old/og)==sha(site/og)
+            covers=s.select('[data-insight-v2-prose] img')
+            hero=next((im for im in covers if art and im.get('src')==art['hero']),None)
+            c=dict(dates=[t['datetime'] for t in times]==dates,localized=[norm(t.get_text()) for t in times]==[fmt(d,lang) for d in dates],labels=[norm(e.get_text()) for e in meta.select('.insight-date__label')]==labels,read_time=norm(meta.select_one('.insight-date__read').get_text())==l['read_time'],schema=sc['datePublished']==l['date_published'] and sc['dateModified']==l['date_modified'],sitemap=sm[route]==l['date_modified'],canonical=s.select_one('link[rel=canonical]')['href']==route,hreflang=all(s.select_one(f'link[hreflang="{x}"]')['href']=='https://proai-expert.com'+a['en' if x=='x-default' else x]['route'] for x in ('en','ru','x-default')),counterpart=l['counterpart']==a['ru' if lang=='en' else 'en']['route'],title=s.title.get_text()==l['title']+' | ProAI Expert' and s.h1.get_text()==l['title'],dek=s.select_one('meta[name=description]')['content']==l['dek'],published=s.select_one('meta[property="article:published_time"]')['content']==l['date_published'],modified=s.select_one('meta[property="article:modified_time"]')['content']==l['date_modified'],og=sc['image']['url']==l['schema_image']==s.select_one('meta[property="og:image"]')['content']==s.select_one('meta[name="twitter:image"]')['content'],indexability=not any('noindex' in t.get('content','').lower() for t in s.select('meta[name=robots]')),body=str(cp)==expected,footer=str(s.select_one('[data-home-footer-golden-r3]'))==str(b.select_one('[data-home-footer-golden-r3]')),hero=not art or bool(hero and hero.get('alt') and hero.get('width')==str(art['width']) and hero.get('height')==str(art['height'])))
+            checks.append(dict(id=n,lang=lang,route=l['route'],checks=c))
+            routes.append(dict(id=n,lang=lang,route=l['route'],dates=dates))
+            assert all(c.values()),(n,lang,[k for k,v in c.items() if not v])
+          assert len(routes)==26 and len(set(r['route'] for r in routes))==26
+          affected={r['route'].lstrip('/')+'index.html' for r in routes}
+          others=[p.relative_to(baseline) for p in baseline.rglob('*.html') if p.relative_to(baseline).as_posix() not in affected]
+          assert all((site/p).exists() and sha(site/p)==sha(baseline/p) for p in others),'Unrelated compiled HTML changed'
+          assets=[p.relative_to(baseline) for p in (baseline/'assets').rglob('*') if p.is_file()]
+          assert all((site/p).exists() and sha(site/p)==sha(baseline/p) for p in assets),'Existing assets changed'
+          assert sha(site/'sitemap.xml')==sha(baseline/'sitemap.xml')
+          for name,obj in [('routes',routes),('static-checks',checks),('artwork',artwork)]: (out/(name+'.json')).write_text(json.dumps(obj,ensure_ascii=False,indent=2))
+          print('A3_B2_STATIC',len(routes),'pages',sum(len(x['checks']) for x in checks),'checks',len(artwork),'originals',len(others),'unrelated HTML',len(assets),'assets')
+          
+          PY
+          python /tmp/a3-static.py
+      - name: Local fixture and targeted Chromium WebKit QA
+        run: |
+          set -euo pipefail
+          export GEM_HOME="$(ruby -e 'puts Gem.user_dir')"; export PATH="$GEM_HOME/bin:$PATH"
+          cp _data/insights.yml /tmp/a3-original-registry.yml
+          trap 'cp /tmp/a3-original-registry.yml _data/insights.yml' EXIT
+          python - <<'PY'
+          import yaml
+          from pathlib import Path
+          p=Path('_data/insights.yml'); a=yaml.safe_load(p.read_text())
+          for r in a:
+           if r['publication_index']==4:
+            for lang in ('en','ru'):
+             r[lang]['revision_history'].insert(0,dict(date='2026-09-15',label='Существенная редакция' if lang=='ru' else 'Major editorial revision',type='major_revision'))
+          p.write_text(yaml.safe_dump(a,allow_unicode=True,sort_keys=False))
+          PY
+          jekyll build --source . --destination /tmp/a3-fixture
+          cp /tmp/a3-original-registry.yml _data/insights.yml
+          npm install --prefix /tmp/a3pw --no-audit --no-fund --no-save playwright@1.56.1
+          npx --prefix /tmp/a3pw playwright install --with-deps chromium webkit
+          python -m http.server 8765 --bind 127.0.0.1 --directory _site >/tmp/a3-server.log 2>&1 &
+          python -m http.server 8766 --bind 127.0.0.1 --directory /tmp/a3-base/_site >/tmp/a3-baseline-server.log 2>&1 &
+          python -m http.server 8767 --bind 127.0.0.1 --directory /tmp/a3-fixture >/tmp/a3-fixture-server.log 2>&1 &
+          cat >/tmp/a3-browser.cjs <<'JS'
+          const {chromium,webkit}=require('/tmp/a3pw/node_modules/playwright'),fs=require('fs'),path=require('path');
+          const out='/tmp/a3-b2',routes=require(out+'/routes.json'),phase=process.argv[2],base=phase==='live'?process.env.PREVIEW_BASE:'http://127.0.0.1:8765',results=[],skip=[];
+          const selected=routes.filter(r=>[4,7,10,11,13].includes(r.id)),fixtures=routes.filter(r=>r.id===4).map(r=>({...r,dates:[r.dates[0],'2026-09-15',r.dates[1],r.dates[2]]}));
+          async function run(b,engine,r,w,h,js=true,scale=1,fixture=false){
+           const root=fixture?'http://127.0.0.1:8767':base,c=await b.newContext({viewport:{width:w,height:h},hasTouch:w<981,javaScriptEnabled:js,reducedMotion:'reduce'});
+           await c.route('**/*',q=>q.request().url().startsWith(root+'/')?q.continue():q.abort());
+           const p=await c.newPage(),label=[phase,engine,r.id,r.lang,w,scale,js?'js':'nojs',fixture?'fixture':'real'].join('-');
+           try{
+            const res=await p.goto(root+r.route,{waitUntil:'load',timeout:40000});await p.evaluate(()=>document.fonts.ready);
+            if(scale!==1)await p.evaluate(()=>document.documentElement.style.fontSize='200%');
+            const data=()=>p.locator('[data-insight-date-history]').evaluate(e=>{let q=e.getBoundingClientRect(),vw=document.documentElement.clientWidth;return {vw,doc:document.documentElement.scrollWidth,x:q.x,right:q.right,scroll:e.scrollWidth,client:e.clientWidth,dates:[...e.querySelectorAll('time')].map(t=>t.dateTime),visibleDates:[...e.querySelectorAll('time')].filter(t=>t.getClientRects().length&&t.getBoundingClientRect().height>0).map(t=>t.dateTime),details:!!e.querySelector('details')}});
+            let d=await data(),checks={http:res.status()===200,dates:JSON.stringify(d.dates)===JSON.stringify(r.dates),geometry:d.x>=-1&&d.right<=d.vw+2&&d.scroll<=d.client+2,documentOverflow:d.doc<=d.vw+2,disclosure:d.details===fixture};
+            if(fixture){
+             const summary=p.locator('[data-insight-date-history] summary');
+             checks.closed=d.visibleDates.length===2;
+             await summary.focus();await p.keyboard.press('Enter');
+             let a=await data();checks.open=await summary.evaluate(e=>e.parentElement.open);checks.expandedDates=a.visibleDates.length===r.dates.length;checks.expandedGeometry=a.right<=a.vw+2&&a.scroll<=a.client+2&&a.doc<=a.vw+2;
+             checks.focus=await summary.evaluate(e=>document.activeElement===e&&getComputedStyle(e).outlineStyle!=='none');
+             await p.locator('[data-insight-date-history]').screenshot({path:out+'/'+label+'-expanded.png'});
+             await p.keyboard.press('Space');checks.reclosed=await summary.evaluate(e=>!e.parentElement.open);
+            }
+            if(w===390||w===1440){await p.screenshot({path:out+'/'+label+'.png'});await p.locator('[data-insight-date-history]').screenshot({path:out+'/'+label+'-dates.png'});}
+            results.push({label,checks,d});
+           }catch(e){results.push({label,checks:{exception:false},error:String(e)})}finally{await c.close()}
+          }
+          async function skipTest(b,root,r,iteration){
+           const c=await b.newContext({viewport:{width:390,height:844},hasTouch:true,javaScriptEnabled:true,reducedMotion:'reduce'});
+           await c.route('**/*',q=>q.request().url().startsWith(root+'/')?q.continue():q.abort());
+           const p=await c.newPage();
+           try{await p.goto(root+r.route,{waitUntil:'load'});await p.evaluate(()=>document.fonts.ready);await p.screenshot();await p.goto(root+r.route,{waitUntil:'load'});await p.keyboard.press('Tab');
+           const focus=await p.locator('.insights-v2__skip').evaluate(e=>({active:document.activeElement===e,top:e.getBoundingClientRect().top}));await p.keyboard.press('Enter');
+           const immediate=new URL(p.url()).hash;await p.waitForTimeout(250);const after=new URL(p.url()).hash;
+           const target=await p.evaluate(()=>({focus:document.activeElement?.id,hash:location.hash}));
+           skip.push({root,iteration,focus,immediate,after,target});
+           }catch(e){skip.push({root,iteration,error:String(e)})}finally{await c.close()}
+          }
+          (async()=>{for(const [engine,driver] of [['chromium',chromium],['webkit',webkit]]){const b=await driver.launch();for(const r of selected){for(const [w,h] of (phase==='live'?[[390,844],[1440,900]]:[[320,740],[390,844],[430,932],[844,390],[1440,900]]))await run(b,engine,r,w,h);
+           if(phase==='local'){await run(b,engine,r,390,844,false);await run(b,engine,r,390,844,true,2);}
+           }
+           if(phase==='local'){for(const r of fixtures){await run(b,engine,r,390,844,false,1,true);await run(b,engine,r,320,740,true,2,true);await run(b,engine,r,1440,900,true,1,true);}
+           if(engine==='chromium'){let r=routes.find(x=>x.id===6&&x.lang==='en');for(let i=0;i<10;i++){await skipTest(b,'http://127.0.0.1:8766',r,i);await skipTest(b,base,r,i);}}}
+           await b.close();}
+           fs.writeFileSync(out+'/'+phase+'-browser.json',JSON.stringify(results,null,2));if(phase==='local')fs.writeFileSync(out+'/article06-skip.json',JSON.stringify(skip,null,2));
+           const bad=results.flatMap(r=>Object.entries(r.checks).filter(([k,v])=>!v).map(([k])=>({label:r.label,check:k,error:r.error,d:r.d})));
+           console.log('A3_B2_BROWSER',phase,results.length,'scenarios',results.reduce((n,x)=>n+Object.keys(x.checks).length,0),'checks',bad.length,'failures');console.log(JSON.stringify(bad));if(phase==='local')console.log('A3_B2_SKIP',JSON.stringify(skip));
+           if(bad.length)process.exitCode=1;
+          })().catch(e=>{console.error(e);process.exitCode=1});
+          
+          JS
+          node /tmp/a3-browser.cjs local
+      - name: Publish isolated immutable compiled preview
+        run: |
+          set -euo pipefail
+          dest='agent/insights-a3-b2-compiled-20261213'
+          if git ls-remote --heads origin "refs/heads/$dest" | grep -q .; then echo 'Immutable branch exists; refusing overwrite'; exit 1; fi
+          tmp="$(mktemp -d)"
+          cp -a _site/. "$tmp/"
+          rm -f "$tmp/CNAME"
+          printf '/*\n  X-Robots-Tag: noindex, nofollow\n' > "$tmp/_headers"
+          touch "$tmp/.nojekyll"
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git checkout --orphan "$dest"
+          find . -mindepth 1 -maxdepth 1 ! -name .git -exec rm -rf -- {} +
+          cp -a "$tmp"/. .
+          git add -A
+          git commit -m 'preview: A3-B2 compiled from b3a376249691ef733b44f84be489fa3475d27c90'
+          git push origin "HEAD:refs/heads/$dest"
+          echo "A3_B2_COMPILED_SHA=$(git rev-parse HEAD)"
+      - name: Verify immutable HTTP200 noindex exact compiled bytes
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          python - <<'PY'
+          import os,subprocess,re,json,time,requests,concurrent.futures
+          from pathlib import Path
+          sha=subprocess.check_output(['git','rev-parse','HEAD'],text=True).strip()
+          out=Path('/tmp/a3-b2')
+          base=None
+          for i in range(40):
+           p=subprocess.run(['gh','api',f'repos/{os.environ["GITHUB_REPOSITORY"]}/commits/{sha}/check-runs'],capture_output=True,text=True)
+           if p.returncode==0:
+            for c in json.loads(p.stdout).get('check_runs',[]):
+             if c['name']=='Cloudflare Pages' and c['conclusion']=='success':
+              m=re.search(r'https://[a-f0-9]{8}\.proaiexpert-github-io\.pages\.dev',(c.get('output') or {}).get('summary') or '')
+              if m:base=m.group()
+           if base:break
+           time.sleep(10)
+          assert base,'immutable deployment unconfirmed'
+          print('A3_B2_IMMUTABLE_BASE='+base)
+          with open(os.environ['GITHUB_ENV'],'a') as f:f.write('PREVIEW_BASE='+base+'\n')
+          routes=json.loads((out/'routes.json').read_text())
+          def verify(r):
+           res=requests.get(base+r['route'],timeout=35)
+           assert res.status_code==200 and not res.history and 'noindex' in res.headers.get('X-Robots-Tag','').lower() and res.content==Path('.'+r['route']+'index.html').read_bytes(),(r,res.status_code,res.headers.get('X-Robots-Tag'))
+           return dict(r,status=res.status_code,noindex=res.headers.get('X-Robots-Tag'),exact=True)
+          with concurrent.futures.ThreadPoolExecutor(max_workers=6) as p:result=list(p.map(verify,routes))
+          (out/'live-exact.json').write_text(json.dumps(dict(source='b3a376249691ef733b44f84be489fa3475d27c90',compiled=sha,base=base,routes=result),indent=2))
+          print('A3_B2_LIVE_EXACT',len(result),'HTTP200/noindex/exact bytes')
+          
+          PY
+      - name: Actual immutable browser evidence
+        run: node /tmp/a3-browser.cjs live
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: a3-b2-collection-evidence
+          path: /tmp/a3-b2/
+          if-no-files-found: error

@@ -13,18 +13,19 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: 25290a26d88adc3888472cf984d66c907f766e98
-          fetch-depth: 0
+          ref: 58264c49b2f55ed0955e6134b461346e9b304ba1
+          fetch-depth: 1
       - name: Clean canonical candidate and baseline
         run: |
           set -euo pipefail
-          test "$(git rev-parse HEAD)" = 25290a26d88adc3888472cf984d66c907f766e98
+          test "$(git rev-parse HEAD)" = 58264c49b2f55ed0955e6134b461346e9b304ba1
           export GEM_HOME="$(ruby -e 'puts Gem.user_dir')"
           export PATH="$GEM_HOME/bin:$PATH"
           gem install --user-install jekyll -v 4.3.4 --no-document
           gem install --user-install webrick --no-document
           python -m pip install beautifulsoup4 pyyaml pillow requests --quiet
           mkdir -p /tmp/f05-evidence
+          git fetch --no-tags --depth=1 origin 74f3218cb901519d0fce6a13a9b9ca3ea858a10e
           git worktree add --detach /tmp/f05-base 74f3218cb901519d0fce6a13a9b9ca3ea858a10e
           for d in /tmp/f05-base "$PWD"; do
             (cd "$d"; python scripts/apply-social-preview-defaults.py --mode source --root .; jekyll build --source . --destination _site; python scripts/apply-social-preview-defaults.py --mode site --root _site; python scripts/apply-social-preview-defaults.py --mode check --root _site)
@@ -47,7 +48,7 @@ jobs:
            if not ok: print('FAIL',name,flush=True)
           def sha(p):return hashlib.sha256(p.read_bytes()).hexdigest()
           def norm(el):return ' '.join(el.stripped_strings)
-          changed=subprocess.check_output(['git','diff','--name-only','74f3218cb901519d0fce6a13a9b9ca3ea858a10e','25290a26d88adc3888472cf984d66c907f766e98'],text=True).splitlines()
+          changed=subprocess.check_output(['git','diff','--name-only','74f3218cb901519d0fce6a13a9b9ca3ea858a10e','58264c49b2f55ed0955e6134b461346e9b304ba1'],text=True).splitlines()
           check('exact product changed paths',sorted(changed)==sorted(paths))
           check('registry byte exact',sha(Path('_data/insights.yml'))==sha(Path('/tmp/f05-base/_data/insights.yml')))
           html=[p.relative_to(a) for p in a.rglob('*.html') if p.relative_to(a).as_posix() not in paths]
@@ -101,7 +102,7 @@ jobs:
           check('EN/RU structural parity',structures[0]==structures[1])
           check('expected 55 cell values per locale',sum(r*c for _,r,c in structures[0][1])==55)
           (out/'routes.json').write_text(json.dumps(routes,indent=2))
-          (out/'static.json').write_text(json.dumps(dict(source='25290a26d88adc3888472cf984d66c907f766e98',baseline='74f3218cb901519d0fce6a13a9b9ca3ea858a10e',unrelated_html=len(html),assets=len(assets),checks=checks,structures=structures),indent=2))
+          (out/'static.json').write_text(json.dumps(dict(source='58264c49b2f55ed0955e6134b461346e9b304ba1',baseline='74f3218cb901519d0fce6a13a9b9ca3ea858a10e',unrelated_html=len(html),assets=len(assets),checks=checks,structures=structures),indent=2))
           bad=[x for x in checks if not x['pass_']]
           print('F05_STATIC',len(checks),'checks',len(bad),'failures',len(html),'unrelated HTML',len(assets),'assets',flush=True)
           assert not bad,bad
@@ -208,7 +209,7 @@ jobs:
       - name: Publish isolated immutable compiled preview
         run: |
           set -euo pipefail
-          dest='agent/insights-r4-f1-article05-compiled-20261214'
+          dest='agent/insights-r4-f1-article05-r1-compiled-20261214'
           if git ls-remote --heads origin "refs/heads/$dest" | grep -q .; then echo 'Immutable branch exists; refusing overwrite'; exit 1; fi
           tmp="$(mktemp -d)"
           cp -a _site/. "$tmp/"
@@ -221,7 +222,7 @@ jobs:
           find . -mindepth 1 -maxdepth 1 ! -name .git -exec rm -rf -- {} +
           cp -a "$tmp"/. .
           git add -A
-          git commit -m 'preview: R4-F1 Article05 compiled from 25290a26d88adc3888472cf984d66c907f766e98'
+          git commit -m 'preview: R4-F1 Article05 compiled from 58264c49b2f55ed0955e6134b461346e9b304ba1'
           git push origin "HEAD:refs/heads/$dest"
           echo "F05_COMPILED_SHA=$(git rev-parse HEAD)"
       - name: Verify immutable HTTP200 noindex exact compiled bytes
@@ -253,7 +254,7 @@ jobs:
            assert res.status_code==200 and not res.history and 'noindex' in res.headers.get('X-Robots-Tag','').lower() and res.content==Path('.'+r['route']+'index.html').read_bytes(),(r,res.status_code,res.headers.get('X-Robots-Tag'))
            return dict(r,status=res.status_code,noindex=res.headers.get('X-Robots-Tag'),exact=True)
           with concurrent.futures.ThreadPoolExecutor(max_workers=6) as p:result=list(p.map(verify,routes))
-          (out/'live-exact.json').write_text(json.dumps(dict(source='25290a26d88adc3888472cf984d66c907f766e98',compiled=sha,base=base,routes=result),indent=2))
+          (out/'live-exact.json').write_text(json.dumps(dict(source='58264c49b2f55ed0955e6134b461346e9b304ba1',compiled=sha,base=base,routes=result),indent=2))
           print('F05_LIVE_EXACT',len(result),'HTTP200/noindex/exact bytes')
           
           PY
@@ -262,6 +263,6 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: r4-f1-article05-evidence
+          name: r4-f1-article05-r1-evidence
           path: /tmp/f05-evidence/
           if-no-files-found: error

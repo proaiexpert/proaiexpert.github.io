@@ -1,0 +1,98 @@
+name: R4-F5 production smoke
+on:
+  push:
+    branches: [qa/insights-r4-f5-production-20261214]
+    paths: [.github/workflows/insights-r4-f5-production-smoke.yml]
+permissions:
+  contents: read
+jobs:
+  smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - name: Verify public four-location integration and all six binaries
+        run: |
+          python - <<'PY'
+          import urllib.request, hashlib, time, json, xml.etree.ElementTree as ET
+          from html.parser import HTMLParser
+          base='https://proai-expert.com'
+          rows=json.loads(r'''[{"id":"lead-response","art":null,"routes":["/insights/what-happens-after-a-lead-arrives/","/ru/insights/chto-proiskhodit-posle-zayavki/"]},{"id":"multilingual","art":null,"routes":["/insights/does-your-service-business-need-a-multilingual-website/","/ru/insights/sayt-dlya-russkoyazychnogo-biznesa-v-ssha/"]},{"id":"proposal-evaluation","art":"/assets/img/insights/article03-hero.webp","routes":["/insights/how-to-evaluate-a-website-proposal/","/ru/insights/kak-proverit-predlozhenie-na-sayt-v-ssha/"]},{"id":"ai-ready-website","art":"/assets/img/insights/article04-hero.webp","routes":["/insights/ai-ready-website-for-business/","/ru/insights/ai-ready-sayt-dlya-biznesa/"]},{"id":"ai-search","art":"/assets/img/insights/article05-hero.webp","routes":["/insights/ai-search-optimization-for-service-businesses/","/ru/insights/ai-search-optimization-dlya-servisnogo-biznesa/"]},{"id":"builder-vs-custom","art":"/assets/img/insights/article06-website-architecture-hero.webp","routes":["/insights/website-builder-or-custom-website-what-a-service-business-should-choose/","/ru/insights/konstruktor-sayta-ili-sayt-na-zakaz-chto-vybrat-servisnomu-biznesu/"]},{"id":"first-automation-roi","art":"/assets/img/insights/article07-first-automation-roi-hero.webp","routes":["/insights/where-automation-delivers-its-first-real-roi/","/ru/insights/gde-avtomatizatsiya-daet-pervuyu-realnuyu-polzu-biznesu/"]},{"id":"ai-agent-vs-automation","art":"/assets/img/insights/article08-ai-agent-vs-automation-hero.webp","routes":["/insights/ai-agent-or-automation-what-your-business-actually-needs/","/ru/insights/ai-agent-ili-avtomatizatsiya-chto-nuzhno-biznesu/"]},{"id":"process-clarity","art":null,"routes":["/insights/process-clarity-comes-before-scalable-automation/","/ru/insights/arkhitektura-vkhodyashchego-potoka-poryadok-v-zayavkakh/"]},{"id":"conversion-architecture","art":"/assets/img/insights/article10-hero.webp","routes":["/insights/why-service-business-websites-fail-to-convert-high-intent-visitors/","/ru/insights/arkhitektura-konversii-gde-sayt-teryaet-klienta-eshche-do-pervogo-kontakta/"]},{"id":"website-cost","art":"/assets/img/insights/article11-hero.webp","routes":["/insights/how-much-does-a-business-website-cost-in-2026-a-strategic-budget-view/","/ru/insights/ekonomika-proekta-pochemu-otsenka-po-stranitsam-oshibochna/"]},{"id":"premium-website","art":"/assets/img/insights/article12-premium-website-quality-hero.webp","routes":["/insights/what-a-premium-website-really-means-for-a-service-business/","/ru/insights/chto-znachit-premialnyy-sayt-dlya-servisnogo-biznesa/"]},{"id":"intervention-map","art":"/assets/img/insights/article13-new-hero-building.webp","routes":["/insights/repair-redesign-or-rebuild-your-business-website/","/ru/insights/peredelat-sayt-ili-sozdat-novyy-kak-vybrat/"]}]''')
+          hero='/assets/img/insights/article05-hero.webp'
+          og='/assets/img/insights/article05-og.png'
+          alt=['Four distinct paths with a magnifying glass, books, a globe and a compass converge toward a central document folio.','Четыре отдельных пути с лупой, книгами, глобусом и компасом направлены к папке с документами в центре.']
+          assets={hero:'ab9648aedb52da47cbd925152eff9a0144849e3fef31135510fc0d819232769b',og:'87104c53a355ee5de6d79cdd77aa6ea373ea34515e3b347736a4f2bcad5616ee'}
+          variants={320:'4d5ea927c0e2d9467b0ade787e51ef76e9fb596bbc512acf79a61f9029280d48',640:'44f9a084c308d872f5664d477d2ede65d04c08cf28e6ba936dee6e1fdc74f51c',960:'c7831f1eb81551238ef5779a433f0042071dccb593588e2d654285ddb371e9c6',1280:'0e82c455fa1aeda01e7ecc58fc080fd519a1c2969dede6301f2710bc80bf2b8d'}
+          for w,h in variants.items():assets[f'/assets/img/insights/hub-r5/article05-hero-{w}.webp']=h
+          class Doc(HTMLParser):
+              def __init__(self):
+                  super().__init__();self.meta={};self.canonical=None;self.hreflang={};self.images=[];self.ld=[];self.script=False;self.dates=[];self.records={};self.stack=[];self.void=set('area base br col embed hr img input link meta param source track wbr'.split())
+              def handle_starttag(self,tag,attrs):
+                  a=dict(attrs); record=a.get('data-article-id') or (self.stack[-1][1] if self.stack else None); indate='data-insight-date-history' in a or (self.stack[-1][2] if self.stack else False)
+                  if 'data-article-id' in a:self.records.setdefault(record,{'images':[],'links':[],'pending':False})
+                  if record and record in self.records:
+                      d=self.records[record]
+                      if tag=='img':d['images'].append(a)
+                      if tag=='a':d['links'].append(a.get('href',''))
+                      if tag=='figure' and 'pending' in a.get('class','').split():d['pending']=True
+                  if tag not in self.void:self.stack.append((tag,record,indate))
+                  if tag=='time' and indate:self.dates.append(a.get('datetime'))
+                  if tag=='meta':self.meta[a.get('property',a.get('name',''))]=a.get('content','')
+                  if tag=='link':
+                      if a.get('rel')=='canonical':self.canonical=a.get('href')
+                      if a.get('hreflang'):self.hreflang[a['hreflang']]=a.get('href')
+                  if tag=='img':self.images.append(a)
+                  if tag=='script' and a.get('type')=='application/ld+json':self.script=True
+              def handle_endtag(self,tag):
+                  for i in range(len(self.stack)-1,-1,-1):
+                      if self.stack[i][0]==tag:del self.stack[i:];break
+                  if tag=='script':self.script=False
+              def handle_data(self,data):
+                  if self.script:self.ld.append(data)
+          def get(path):
+              url=base+path
+              req=urllib.request.Request(url,headers={'User-Agent':'ProAI R4-F5 production smoke','Cache-Control':'no-cache'})
+              with urllib.request.urlopen(req,timeout=15) as r:
+                  assert r.status==200 and r.geturl()==url,(r.status,r.geturl())
+                  return r.read(),r.headers
+          def parse(path):
+              raw,h=get(path);d=Doc();d.feed(raw.decode('utf-8'))
+              assert d.canonical==base+path,(path,'canonical',d.canonical)
+              assert 'noindex' not in (d.meta.get('robots','')+' '+d.meta.get('googlebot','')+' '+h.get('X-Robots-Tag','')).lower(),(path,'indexability')
+              return d
+          def check():
+              a=next(x for x in rows if x['id']=='ai-search')
+              for i,p in enumerate(a['routes']):
+                  d=parse(p)
+                  assert d.dates==['2026-04-20','2026-10-11','2026-12-14'],(p,'dates',d.dates)
+                  assert any(x.get('src')==hero and x.get('width')=='1672' and x.get('height')=='941' and x.get('alt')==alt[i] for x in d.images),(p,'Hero')
+                  assert d.meta.get('og:image')==base+og and d.meta.get('twitter:image')==base+og,(p,'social')
+                  assert d.meta.get('article:published_time')=='2026-04-20' and d.meta.get('article:modified_time')=='2026-12-14',(p,'meta dates')
+                  assert base+a['routes'][1-i] in d.hreflang.values(),(p,'hreflang')
+                  nodes=[n for t in d.ld for n in json.loads(t).get('@graph',[]) if n.get('@type')=='Article']
+                  assert any(n.get('datePublished')=='2026-04-20' and n.get('dateModified')=='2026-12-14' for n in nodes),(p,'schema dates')
+                  print('F5_PROD_ARTICLE',p,'HTTP200 indexable approved Hero alt SEO chronology PASS',flush=True)
+              for i,p in enumerate(['/insights/','/ru/insights/']):
+                  d=parse(p);assert set(d.records)=={x['id'] for x in rows},(p,'catalog records',list(d.records))
+                  for x in rows:
+                      rec=d.records[x['id']]
+                      assert x['routes'][i] in rec['links'] or base+x['routes'][i] in rec['links'],(p,x['id'],'link')
+                      if x['art']:assert any(img.get('src')==x['art'] for img in rec['images']) and not rec['pending'],(p,x['id'],'art')
+                      else:assert rec['pending'],(p,x['id'],'expected pending')
+                  image=next(x for x in d.records['ai-search']['images'] if x.get('src')==hero)
+                  assert image.get('alt')==alt[i] and image.get('width')=='1672' and image.get('height')=='941',(p,'alt/dimensions')
+                  assert all(f'/assets/img/insights/hub-r5/article05-hero-{w}.webp {w}w' in image.get('srcset','') for w in variants),(p,'srcset')
+                  print('F5_PROD_HUB',p,'10/13 correct artwork, all 13 links, Article05 responsive family PASS',flush=True)
+              for p,h in assets.items():
+                  raw,_=get(p);assert hashlib.sha256(raw).hexdigest()==h,(p,'hash')
+                  print('F5_PROD_ASSET',p,h,'PASS',flush=True)
+              raw,_=get('/sitemap.xml');ns={'s':'http://www.sitemaps.org/schemas/sitemap/0.9'};root=ET.fromstring(raw)
+              dates={x.findtext('s:loc',namespaces=ns):x.findtext('s:lastmod',namespaces=ns) for x in root.findall('s:url',ns)}
+              assert all(dates.get(base+p)=='2026-12-14' for p in a['routes']),'sitemap'
+              print('F5_PROD_ALL four public pages, six exact assets, 10/13 Hub artworks EN/RU, sitemap PASS',flush=True)
+          for i in range(10):
+              try:check();break
+              except Exception as e:
+                  print('Attempt',i+1,repr(e),flush=True)
+                  if i==9:raise
+                  time.sleep(10)
+          PY

@@ -1,0 +1,55 @@
+name: A3-B2-R1 current-main compatibility (QA only)
+on:
+  push:
+    branches: [qa/insights-a3-b2-20261213]
+    paths: [.github/workflows/insights-a3-b2-r1-current-main.yml]
+permissions:
+  contents: read
+jobs:
+  compatibility:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: adcd84ab2767d74b7af3f6fa536bf050d341cbfe
+          fetch-depth: 0
+      - name: Isolated merge simulation and canonical builds
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = adcd84ab2767d74b7af3f6fa536bf050d341cbfe
+          git worktree add --detach /tmp/a3-current adcd84ab2767d74b7af3f6fa536bf050d341cbfe
+          git -C /tmp/a3-current -c user.name=QA -c user.email=qa@example.invalid merge --no-commit --no-ff b3a376249691ef733b44f84be489fa3475d27c90
+          git -C /tmp/a3-current diff --cached --name-only | sort >/tmp/a3-merged-paths
+          git diff --name-only 6cedb8a5420db94f39d564c4e84c0b2af4d07706 b3a376249691ef733b44f84be489fa3475d27c90 | sort >/tmp/a3-authorized-paths
+          diff -u /tmp/a3-authorized-paths /tmp/a3-merged-paths
+          export GEM_HOME="$(ruby -e 'puts Gem.user_dir')"; export PATH="$GEM_HOME/bin:$PATH"
+          gem install --user-install jekyll -v 4.3.4 --no-document
+          gem install --user-install webrick --no-document
+          python -m pip install pyyaml beautifulsoup4 --quiet
+          for d in "$PWD" /tmp/a3-current; do
+            (cd "$d"; python scripts/apply-social-preview-defaults.py --mode source --root .; jekyll build --source . --destination _site; python scripts/apply-social-preview-defaults.py --mode site --root _site; python scripts/apply-social-preview-defaults.py --mode check --root _site; node scripts/verify-proai-cube-integrity-r2.mjs; python scripts/validate-site-shell-r1.py --source-root . --site-root _site; python scripts/validate-insights-v2-r1.py --source-root . --site-root _site)
+          done
+      - name: Verify Hub and unrelated output untouched
+        run: |
+          python - <<'PY'
+          import json,hashlib
+          from pathlib import Path
+          import yaml
+          from bs4 import BeautifulSoup as BS
+          a=Path('_site'); b=Path('/tmp/a3-current/_site'); src=Path('/tmp/a3-current')
+          reg=yaml.safe_load((src/'_data/insights.yml').read_text())
+          routes={r[l]['route'].lstrip('/')+'index.html' for r in reg for l in ('en','ru')}
+          assert len(routes)==26
+          for p in routes:
+           s=BS((b/p).read_bytes(),'html.parser')
+           assert s.select_one('[data-insight-date-history]'),p
+          def sha(p):return hashlib.sha256(p.read_bytes()).hexdigest()
+          others=[p.relative_to(a) for p in a.rglob('*.html') if p.relative_to(a).as_posix() not in routes]
+          diff=[str(p) for p in others if not (b/p).exists() or sha(a/p)!=sha(b/p)]
+          assert not diff,('Unrelated output delta',diff)
+          assets=[p.relative_to(a) for p in (a/'assets').rglob('*') if p.is_file()]
+          assert all((b/p).exists() and sha(a/p)==sha(b/p) for p in assets)
+          assert sha(a/'sitemap.xml')==sha(b/'sitemap.xml')
+          print('A3_CURRENT_MAIN_COMPAT PASS',len(routes),'article pages',len(others),'unrelated HTML exact',len(assets),'existing assets exact','Hub EN/RU exact')
+          PY

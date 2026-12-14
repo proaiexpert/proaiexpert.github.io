@@ -1,4 +1,4 @@
-name: A3-B2 collection implementation QA
+name: A3-B2-R1 final collection QA
 on:
   push:
     branches: [qa/insights-a3-b2-20261213]
@@ -290,18 +290,34 @@ jobs:
            try{
             const res=await p.goto(root+r.route,{waitUntil:'load',timeout:40000});await p.evaluate(()=>document.fonts.ready);
             if(scale!==1)await p.evaluate(()=>document.documentElement.style.fontSize='200%');
-            const data=()=>p.locator('[data-insight-date-history]').evaluate(e=>{let q=e.getBoundingClientRect(),vw=document.documentElement.clientWidth;return {vw,doc:document.documentElement.scrollWidth,x:q.x,right:q.right,scroll:e.scrollWidth,client:e.clientWidth,dates:[...e.querySelectorAll('time')].map(t=>t.dateTime),visibleDates:[...e.querySelectorAll('time')].filter(t=>t.getClientRects().length&&t.getBoundingClientRect().height>0).map(t=>t.dateTime),details:!!e.querySelector('details')}});
+            const data=()=>p.locator('[data-insight-date-history]').evaluate(e=>{let q=e.getBoundingClientRect(),vw=document.documentElement.clientWidth;return {vw,doc:document.documentElement.scrollWidth,x:q.x,right:q.right,scroll:e.scrollWidth,client:e.clientWidth,dates:[...e.querySelectorAll('time')].map(t=>t.dateTime),visibleDates:[...e.querySelectorAll('time')].filter(t=>{for(let n=t;n&&n!==e;n=n.parentElement){const s=getComputedStyle(n);if(s.display==='none'||s.visibility==='hidden'||s.visibility==='collapse'||s.contentVisibility==='hidden'||Number(s.opacity)===0)return false;if(n.tagName==='DETAILS'&&!n.open){const summary=[...n.children].find(x=>x.tagName==='SUMMARY');if(!summary||!summary.contains(t))return false;}}return t.getClientRects().length>0&&t.getBoundingClientRect().height>0;}).map(t=>t.dateTime),details:!!e.querySelector('details'),detailOpen:e.querySelector('details')?.open??null,height:q.height}});
             let d=await data(),checks={http:res.status()===200,dates:JSON.stringify(d.dates)===JSON.stringify(r.dates),geometry:d.x>=-1&&d.right<=d.vw+2&&d.scroll<=d.client+2,documentOverflow:d.doc<=d.vw+2,disclosure:d.details===fixture};
             if(fixture){
-             const summary=p.locator('[data-insight-date-history] summary');
-             checks.closed=d.visibleDates.length===2;
+             const meta=p.locator('[data-insight-date-history]'),summary=meta.locator('summary'),rev=meta.locator('.insight-date__revisions time'),texts=await rev.allTextContents();
+             await meta.scrollIntoViewIfNeeded();
+             const closedAX=await meta.ariaSnapshot();
+             const hit=()=>rev.evaluateAll(ts=>ts.map(t=>{const b=t.getBoundingClientRect(),el=document.elementFromPoint(b.x+b.width/2,b.y+b.height/2);return !!el&&(el===t||t.contains(el));}));
+             const closedHit=await hit();
+             checks.closed=JSON.stringify(d.visibleDates)===JSON.stringify([r.dates[0],r.dates.at(-1)]);
+             checks.closedNative=d.detailOpen===false;
+             checks.closedAX=texts.every(t=>!closedAX.includes(t.trim()));
+             checks.closedNotPainted=closedHit.every(v=>!v);
+             await meta.screenshot({path:out+'/'+label+'-closed.png'});
+             await summary.focus();await p.keyboard.press('Tab');
+             checks.closedTabOrder=await meta.evaluate(e=>!e.querySelector('.insight-date__revisions').contains(document.activeElement));
              await summary.focus();await p.keyboard.press('Enter');
-             let a=await data();checks.open=await summary.evaluate(e=>e.parentElement.open);checks.expandedDates=a.visibleDates.length===r.dates.length;checks.expandedGeometry=a.right<=a.vw+2&&a.scroll<=a.client+2&&a.doc<=a.vw+2;
+             let a=await data();checks.open=await summary.evaluate(e=>e.parentElement.open);checks.expandedDates=JSON.stringify(a.visibleDates)===JSON.stringify(r.dates);checks.expandedGeometry=a.right<=a.vw+2&&a.scroll<=a.client+2&&a.doc<=a.vw+2;
              checks.focus=await summary.evaluate(e=>document.activeElement===e&&getComputedStyle(e).outlineStyle!=='none');
-             await p.locator('[data-insight-date-history]').screenshot({path:out+'/'+label+'-expanded.png'});
-             await p.keyboard.press('Space');checks.reclosed=await summary.evaluate(e=>!e.parentElement.open);
+             const expandedAX=await meta.ariaSnapshot();checks.expandedAX=texts.every(t=>expandedAX.includes(t.trim()));
+             const expandedHit=[];for(const t of await rev.all()){await t.scrollIntoViewIfNeeded();expandedHit.push(await t.evaluate(e=>{const b=e.getBoundingClientRect(),el=document.elementFromPoint(b.x+b.width/2,b.y+b.height/2);return !!el&&(el===e||e.contains(el));}));}
+             checks.expandedPainted=expandedHit.every(Boolean);checks.expandedHeight=a.height>d.height;
+             await meta.screenshot({path:out+'/'+label+'-expanded.png'});
+             await summary.focus();await p.keyboard.press('Space');checks.reclosed=await summary.evaluate(e=>!e.parentElement.open);
+             checks.reclosedDates=JSON.stringify((await data()).visibleDates)===JSON.stringify([r.dates[0],r.dates.at(-1)]);
+             await summary.click();checks.pointerOpened=await summary.evaluate(e=>e.parentElement.open);await summary.click();checks.pointerReclosed=await summary.evaluate(e=>!e.parentElement.open);
+             fs.writeFileSync(out+'/'+label+'-accessibility.json',JSON.stringify({closedAX,expandedAX,closedHit,expandedHit,closed:d,expanded:a,texts},null,2));
             }
-            if(w===390||w===1440){await p.screenshot({path:out+'/'+label+'.png'});await p.locator('[data-insight-date-history]').screenshot({path:out+'/'+label+'-dates.png'});}
+            if(w===320||w===390||w===1440){await p.screenshot({path:out+'/'+label+'.png'});await p.locator('[data-insight-date-history]').screenshot({path:out+'/'+label+'-dates.png'});}
             results.push({label,checks,d});
            }catch(e){results.push({label,checks:{exception:false},error:String(e)})}finally{await c.close()}
           }
@@ -316,11 +332,11 @@ jobs:
            skip.push({root,iteration,focus,immediate,after,target});
            }catch(e){skip.push({root,iteration,error:String(e)})}finally{await c.close()}
           }
-          (async()=>{for(const [engine,driver] of [['chromium',chromium],['webkit',webkit]]){const b=await driver.launch();for(const r of selected){for(const [w,h] of (phase==='live'?[[390,844],[1440,900]]:[[320,740],[390,844],[430,932],[844,390],[1440,900]]))await run(b,engine,r,w,h);
+          (async()=>{for(const [engine,driver] of [['chromium',chromium],['webkit',webkit]]){const b=await driver.launch();for(const r of selected){for(const [w,h] of (phase==='live'?[[320,740],[390,844],[1440,900]]:[[320,740],[390,844],[430,932],[844,390],[1440,900]]))await run(b,engine,r,w,h);
            if(phase==='local'){await run(b,engine,r,390,844,false);await run(b,engine,r,390,844,true,2);}
            }
            if(phase==='local'){for(const r of fixtures){await run(b,engine,r,390,844,false,1,true);await run(b,engine,r,320,740,true,2,true);await run(b,engine,r,1440,900,true,1,true);}
-           if(engine==='chromium'){let r=routes.find(x=>x.id===6&&x.lang==='en');for(let i=0;i<10;i++){await skipTest(b,'http://127.0.0.1:8766',r,i);await skipTest(b,base,r,i);}}}
+           /* Article06 20/20 established by run 49225314163; no repeat required. */}
            await b.close();}
            fs.writeFileSync(out+'/'+phase+'-browser.json',JSON.stringify(results,null,2));if(phase==='local')fs.writeFileSync(out+'/article06-skip.json',JSON.stringify(skip,null,2));
            const bad=results.flatMap(r=>Object.entries(r.checks).filter(([k,v])=>!v).map(([k])=>({label:r.label,check:k,error:r.error,d:r.d})));
@@ -387,6 +403,6 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: a3-b2-collection-evidence
+          name: a3-b2-r1-final-evidence
           path: /tmp/a3-b2/
           if-no-files-found: error

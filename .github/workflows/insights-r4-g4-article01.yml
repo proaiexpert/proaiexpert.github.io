@@ -1,0 +1,408 @@
+name: R4-G4 Article01 exact release integration QA
+on:
+  push:
+    branches: [qa/insights-r4-g4-article01-20261214]
+    paths: [.github/workflows/insights-r4-g4-article01.yml]
+permissions:
+  contents: write
+  checks: read
+jobs:
+  qa:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    env:
+      G4_BASE: e0ce8011dded8911dc20e4dbd140457ee63013c8
+      G4_ACCEPTED: 7e278a3ed1e8946661ee12276d3db623a731f751
+      G4_STAGE: b545678b0c1c0abb6d88837270dd0a97b3d98ee8
+      G4_PRODUCT: agent/insights-r4-g1-article01-20261214
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: b545678b0c1c0abb6d88837270dd0a97b3d98ee8
+          fetch-depth: 1
+      - name: Derive R5 variants and atomic existing PR integration
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$G4_STAGE"
+          test "$(git ls-remote origin refs/heads/main | cut -f1)" = "$G4_BASE"
+          test "$(git ls-remote origin refs/heads/$G4_PRODUCT | cut -f1)" = "$G4_ACCEPTED"
+          mkdir -p /tmp/g4-evidence
+          python -m pip install pillow beautifulsoup4 pyyaml requests --quiet
+          python - <<'PY'
+          from PIL import Image,features
+          from pathlib import Path
+          import hashlib,json,PIL
+          root=Path('assets/img/insights')
+          hero=root/'article01-hero.webp'; og=root/'article01-og.png'
+          expected={hero:('dcc734be7045fa0570ce60461decd66e4c774d42617fd78c84f61a3558db738c',189434,(1672,941)),og:('ff4d70299bd56c2c57947fb24ed8c4ba003e24e66de4e92319d8eed6f700bf7c',922036,(1200,630))}
+          for p,(sha,size,dims) in expected.items():
+           assert hashlib.sha256(p.read_bytes()).hexdigest()==sha and p.stat().st_size==size,p
+           with Image.open(p) as im: im.load(); assert im.size==dims
+          entries=[hero,og]
+          with Image.open(hero) as im:
+           w,h=im.size
+           for width in (320,640,960,1280):
+            target=root/'hub-r5'/f'article01-hero-{width}.webp'
+            assert not target.exists(),target
+            resized=im.convert('RGB').resize((width,round(h*width/w)),Image.Resampling.LANCZOS)
+            resized.save(target,'WEBP',quality=85,method=6)
+            entries.append(target)
+          manifest=[]
+          for p in entries:
+           with Image.open(p) as im:
+            im.load(); manifest.append(dict(path=str(p),sha256=hashlib.sha256(p.read_bytes()).hexdigest(),bytes=p.stat().st_size,width=im.width,height=im.height,format=im.format))
+          assert manifest[0]['sha256']==expected[hero][0] and manifest[1]['sha256']==expected[og][0]
+          Path('/tmp/g4-evidence/assets.json').write_text(json.dumps(dict(pillow=PIL.__version__,webp=features.version('webp'),method='RGB Lanczos quality85 method6',assets=manifest),indent=2))
+          print('G4_ASSETS',json.dumps(manifest),flush=True)
+          PY
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add assets/img/insights/hub-r5/article01-hero-{320,640,960,1280}.webp
+          test "$(git diff --cached --name-only | wc -l)" = 4
+          git fetch --no-tags --depth=1 origin "$G4_BASE" "$G4_ACCEPTED"
+          tree="$(git write-tree)"
+          source="$(printf '%s\n' 'R4-G4: integrate approved Article01 masters, A3 metadata and four R5 derivatives' | git commit-tree "$tree" -p "$G4_ACCEPTED")"
+          git checkout --detach "$source"
+          git diff --name-only "$G4_BASE" "$source" | sort > /tmp/g4-paths
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          files=set(Path('/tmp/g4-paths').read_text().splitlines())
+          paths={'insights/what-happens-after-a-lead-arrives/index.html','ru/insights/chto-proiskhodit-posle-zayavki/index.html','_data/insights.yml','scripts/apply-social-preview-defaults.py','sitemap.xml'}
+          paths.update(x['path'] for x in json.loads(Path('/tmp/g4-evidence/assets.json').read_text())['assets'])
+          assert files==paths,(files,paths)
+          print('G4_SCOPE',len(files),sorted(files))
+          PY
+          test "$(git ls-remote origin refs/heads/$G4_PRODUCT | cut -f1)" = "$G4_ACCEPTED"
+          git push origin "HEAD:refs/heads/$G4_PRODUCT"
+          test "$(git ls-remote origin refs/heads/$G4_PRODUCT | cut -f1)" = "$source"
+          echo "G4_SOURCE=$source" >> "$GITHUB_ENV"
+          echo "G4_SOURCE_SHA=$source"
+      - name: GitHub binary readback of all six exact assets
+        run: |
+          set -euo pipefail
+          python - <<'PY'
+          from pathlib import Path
+          import json,subprocess,base64,hashlib,os,io
+          from PIL import Image
+          p=Path('/tmp/g4-evidence/assets.json'); manifest=json.loads(p.read_text())
+          for item in manifest['assets']:
+           name=item['path']; sha=subprocess.check_output(['git','rev-parse','HEAD:'+name],text=True).strip()
+           raw=json.loads(subprocess.check_output(['gh','api',f'repos/{os.environ["GITHUB_REPOSITORY"]}/git/blobs/{sha}'],text=True))
+           data=base64.b64decode(raw['content']); local=Path(name).read_bytes()
+           assert data==local and hashlib.sha256(data).hexdigest()==item['sha256'],name
+           with Image.open(io.BytesIO(data)) as im: im.load(); assert im.size==(item['width'],item['height'])
+           item.update(git_blob=sha,github_readback=True)
+          p.write_text(json.dumps(manifest,indent=2))
+          print('G4_GITHUB_BINARY',len(manifest['assets']),'exact readbacks PASS')
+          PY
+      - name: Clean canonical baseline and candidate builds
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$G4_SOURCE"
+          export GEM_HOME="$(ruby -e 'puts Gem.user_dir')"; export PATH="$GEM_HOME/bin:$PATH"
+          gem install --user-install jekyll -v 4.3.4 --no-document
+          gem install --user-install webrick --no-document
+          git worktree add --detach /tmp/g4-base "$G4_BASE"
+          for d in /tmp/g4-base "$PWD"; do
+            (cd "$d"; python scripts/apply-social-preview-defaults.py --mode source --root .; jekyll build --source . --destination _site; python scripts/apply-social-preview-defaults.py --mode site --root _site; python scripts/apply-social-preview-defaults.py --mode check --root _site; node scripts/verify-proai-cube-integrity-r2.mjs; python scripts/validate-site-shell-r1.py --source-root . --site-root _site; python scripts/validate-insights-v2-r1.py --source-root . --site-root _site)
+          done
+      - name: Exact F1 preservation and four-location registry SEO Hub gate
+        run: |
+          set -euo pipefail
+          python - <<'PY'
+          from pathlib import Path
+          from bs4 import BeautifulSoup as BS
+          from PIL import Image
+          from xml.etree import ElementTree as ET
+          import yaml,json,hashlib,subprocess,os,re,copy
+          out=Path('/tmp/g4-evidence'); a=Path('/tmp/g4-base/_site'); b=Path('_site')
+          paths=['insights/what-happens-after-a-lead-arrives/index.html','ru/insights/chto-proiskhodit-posle-zayavki/index.html']
+          hubs=['insights/index.html','ru/insights/index.html']; allowed=set(paths+hubs)
+          hero='/assets/img/insights/article01-hero.webp'; og='https://proai-expert.com/assets/img/insights/article01-og.png'
+          manifest=json.loads((out/'assets.json').read_text())['assets']; asset_names={v['path'] for v in manifest}
+          checks=[]; matrix=[]; routes=[]
+          def check(name,ok):
+           checks.append(dict(name=name,pass_=bool(ok)))
+           if not ok:print('FAIL',name,flush=True)
+          def sha(p):return hashlib.sha256(p.read_bytes()).hexdigest()
+          def norm(el):return ' '.join(el.stripped_strings)
+          def soup(root,path):return BS((root/path).read_bytes(),'html.parser')
+          oldreg=yaml.safe_load(Path('/tmp/g4-base/_data/insights.yml').read_text()); reg=yaml.safe_load(Path('_data/insights.yml').read_text())
+          oldmap={x['id']:x for x in oldreg}; rm={x['id']:x for x in reg}; target=rm['lead-response']; orig=oldmap['lead-response']
+          check('13 articles 26 locale routes',len(reg)==13 and len({x[l]['route'] for x in reg for l in ['en','ru']})==26)
+          check('all other registry records exact', {k:v for k,v in rm.items() if k!='lead-response'}=={k:v for k,v in oldmap.items() if k!='lead-response'})
+          check('artwork contract',target['artwork']==dict(hero=hero,width=1672,height=941))
+          check('11 originals and exact two missing',len([x for x in reg if x.get('artwork')])==11 and {x['id'] for x in reg if not x.get('artwork')}=={'process-clarity','multilingual'})
+          without=copy.deepcopy(target); without.pop('artwork')
+          for lang in ['en','ru']:
+           loc=target[lang]
+           check(lang+' exact chronology',loc['date_published']=='2026-08-02' and loc['date_modified']=='2026-12-14' and 'revision_history' not in loc and orig[lang]['date_modified']=='2026-08-03')
+           check(lang+' OG registry',loc['schema_image']==og)
+           without[lang]['date_modified']=orig[lang]['date_modified'];without[lang]['schema_image']=orig[lang]['schema_image']
+          check('lead-response remaining metadata unchanged',without==orig)
+          html={p.relative_to(a).as_posix() for p in a.rglob('*.html')}; html2={p.relative_to(b).as_posix() for p in b.rglob('*.html')}
+          changed={p for p in html if p not in html2 or sha(a/p)!=sha(b/p)}
+          check('exact four HTML differences',html==html2 and changed==allowed)
+          assets={p.relative_to(a).as_posix() for p in (a/'assets').rglob('*') if p.is_file()}
+          assets2={p.relative_to(b).as_posix() for p in (b/'assets').rglob('*') if p.is_file()}
+          check('existing assets exact',all(p in assets2 and sha(a/p)==sha(b/p) for p in assets))
+          check('only six new assets',assets2-assets==asset_names)
+          for item in manifest:
+           check('compiled asset '+item['path'],sha(b/item['path'])==item['sha256'] and sha(Path(item['path']))==item['sha256'] and item['github_readback'])
+          # Verify every approved source master + four variants and original OG, including unaffected 9.
+          for rec in reg:
+           art=rec.get('artwork')
+           if not art:continue
+           master=art['hero'].lstrip('/');stem=Path(master).stem
+           with Image.open(b/master) as im:im.load();check(rec['id']+' master decode',im.size==(art['width'],art['height']))
+           for width in (320,640,960,1280):
+            p=b/'assets/img/insights/hub-r5'/f'{stem}-{width}.webp'
+            with Image.open(p) as im:im.load();check(rec['id']+' variant '+str(width),im.size==(width,round(art['height']*width/art['width'])))
+           for lang in ('en','ru'):
+            o=rec[lang]['schema_image'].removeprefix('https://proai-expert.com/')
+            with Image.open(b/o) as im:im.load();check(rec['id']+' '+lang+' OG dimensions',im.size==(1200,630))
+          ns={'s':'http://www.sitemaps.org/schemas/sitemap/0.9'}
+          def sitemap(p):return {x.find('s:loc',ns).text:x.find('s:lastmod',ns).text if x.find('s:lastmod',ns) is not None else None for x in ET.parse(p).getroot().findall('s:url',ns)}
+          sm0=sitemap(a/'sitemap.xml'); sm=sitemap(b/'sitemap.xml')
+          urls={'https://proai-expert.com'+target[l]['route'] for l in ('en','ru')}
+          check('sitemap exact two lastmod',sm.keys()==sm0.keys() and {k for k in sm if sm[k]!=sm0[k]}==urls and all(sm[k]=='2026-12-14' for k in urls))
+          for lang,path,hpath in zip(('en','ru'),paths,hubs):
+           src=Path(path).read_text(); f1=subprocess.check_output(['git','show',os.environ['G4_ACCEPTED']+':'+path],text=True)
+           restored=re.sub(r'/\* R4-G4: approved full-frame editorial illustration; Article01 only\. \*/[\s\S]*?(?=</style>)','',src,count=1)
+           restored=re.sub(r'<figure class="g01-hero" data-g01-hero>[\s\S]*?</figure>\n','',restored,count=1)
+           check(lang+' exact accepted G1 minus authorized Hero and scoped CSS',restored==f1)
+           old=soup(a,path); new=soup(b,path); prose=new.select_one('[data-insight-v2-prose]')
+           figure=prose.select_one('[data-g01-hero]'); im=figure.img; alt=im['alt']; cap=norm(figure.figcaption)
+           check(lang+' unique approved Hero',len(prose.select('img'))==1 and im['src']==hero and im['width']=='1672' and im['height']=='941' and bool(alt))
+           check(lang+' conceptual caption',('Conceptual editorial illustration' in cap if lang=='en' else 'Концептуальная редакционная иллюстрация' in cap))
+           dates=[t['datetime'] for t in new.select('[data-insight-date-history] time')]
+           check(lang+' native A3 dates',dates==['2026-08-02','2026-12-14'] and not new.select_one('[data-insight-date-history] details'))
+           check(lang+' exact canonical',new.select_one('link[rel=canonical]')['href']=='https://proai-expert.com'+target[lang]['route'])
+           check(lang+' hreflang exact',str(old.select('link[rel=alternate]'))==str(new.select('link[rel=alternate]')))
+           check(lang+' title dek exact',old.title==new.title and old.select_one('meta[name=description]')==new.select_one('meta[name=description]'))
+           for prop,val in [('og:image',og),('og:image:alt',alt),('og:image:width','1200'),('og:image:height','630'),('article:published_time','2026-08-02'),('article:modified_time','2026-12-14')]:
+            tags=new.select(f'meta[property="{prop}"]');check(lang+' '+prop,len(tags)==1 and tags[0]['content']==val)
+           for prop,val in [('twitter:image',og),('twitter:image:alt',alt),('twitter:card','summary_large_image')]:
+            tags=new.select(f'meta[name="{prop}"]');check(lang+' '+prop,len(tags)==1 and tags[0]['content']==val)
+           graph=json.loads(new.select_one('script[type="application/ld+json"]').string)['@graph']; article=next(x for x in graph if x['@type']=='Article')
+           check(lang+' schema dates image author',article['datePublished']=='2026-08-02' and article['dateModified']=='2026-12-14' and article['image']==dict(url=og,width=1200,height=630,**{'@type':'ImageObject'}) and article['author']['@type']=='Person' and article['author']==next(x for x in json.loads(old.select_one('script[type="application/ld+json"]').string)['@graph'] if x['@type']=='Article')['author'])
+           check(lang+' author exact',old.select_one('.insight-v2-author')==new.select_one('.insight-v2-author'))
+           check(lang+' Golden Footer exact',old.select_one('footer[data-home-footer-golden-r3]')==new.select_one('footer[data-home-footer-golden-r3]') and new.select_one('footer[data-home-footer-golden-r3]') is not None)
+           check(lang+' map 7 stages and 3 exceptions',len(prose.select('[data-g01-map] ol li'))==7 and len(prose.select('.g01-exceptions dt'))==3 and len(prose.select('[data-g01-ledger] li'))==9)
+           refs=prose.select('[data-g01-table]'); check(lang+' 2 tables/13 rows/51 data cells',len(refs)==2 and len(prose.select('[data-g01-row]'))==13 and sum(len(x.select('tbody th,tbody td')) for x in refs)==51)
+           for ref in refs:
+            t=ref.table;h=[norm(v) for v in t.select('thead th')][1:]; rows=[[norm(v) for v in tr.select('th,td')] for tr in t.select('tbody tr')]
+            ds=ref.select('.g01-mobile details')
+            check(lang+' '+ref['data-g01-table']+' desktop mobile values labels',len(ds)==len(rows) and all([norm(d.summary)]+[norm(x) for x in d.select('dd')]==row and [norm(x) for x in d.select('dt')]==h for d,row in zip(ds,rows)))
+           check(lang+' 12 historical anchors plus related',[x['id'] for x in prose.select('h2[id]')]==['section-'+str(i) for i in range(12)]+['related-decisions-heading'])
+           check(lang+' related decisions exact',old.select_one('[data-related-decisions]')==new.select_one('[data-related-decisions]'))
+           hub=soup(b,hpath); oldhub=soup(a,hpath); cards=hub.select('[data-article-id]'); oldcards={c['data-article-id']:c for c in oldhub.select('[data-article-id]')}
+           check(lang+' Hub exact 13 records',len(cards)==13 and {c['data-article-id'] for c in cards}==set(rm))
+           check(lang+' Hub Golden Footer exact',hub.select_one('footer[data-home-footer-golden-r3]')==oldhub.select_one('footer[data-home-footer-golden-r3]'))
+           check(lang+' Hub featured unchanged',hub.select_one('.featured')==oldhub.select_one('.featured'))
+           check(lang+' legacy rank and author',target['featured_rank']==1 and target['homepage_rank']==1 and target['author_ref']=='ihor')
+           home='ru/index.html' if lang=='ru' else 'index.html'; hp=soup(b,home); placement=hp.select_one('.st-r2__lead-grid'); pathlink=hub.select_one('details.path a[href="'+target[lang]['route']+'"]')
+           check(lang+' Automation path text-only exact link',pathlink is not None and pathlink.find_parent('details')==oldhub.select_one('details.path a[href="'+target[lang]['route']+'"]').find_parent('details') and not pathlink.find_parent('details').select('img'))
+           check(lang+' homepage text-only exact lead links',placement is not None and len(placement.select('a[href="'+target[lang]['route']+'"]'))==2 and not placement.select('img') and sha(a/home)==sha(b/home))
+           check(lang+' CTA exact',old.select_one('.insight-v2-article-cta')==new.select_one('.insight-v2-article-cta'))
+           for card in cards:
+            aid=card['data-article-id']; rec=rm[aid]; art=rec.get('artwork'); img=card.select_one('.art img')
+            check(lang+' '+aid+' canonical card link',card.select_one('h4 a')['href']==rec[lang]['route'])
+            if aid!='lead-response':check(lang+' '+aid+' unrelated record byte-equivalent',str(card)==str(oldcards[aid]))
+            if art:
+             stem=Path(art['hero']).stem
+             expected=', '.join([f'/assets/img/insights/hub-r5/{stem}-{w}.webp {w}w' for w in (320,640,960,1280)]+[f"{art['hero']} {art['width']}w"])
+             check(lang+' '+aid+' exact family and localized alt',img is not None and img['src']==art['hero'] and img['srcset']==expected and bool(img.get('sizes')) and bool(img.get('alt')) and img['width']==str(art['width']) and img['height']==str(art['height']))
+            else:check(lang+' '+aid+' pending slot only',img is None and card.select_one('.art.pending') is not None)
+            if aid=='lead-response':
+             check(lang+' Hub Hero localized alt parity',img['alt']==alt)
+             check(lang+' Hub published/updated dates',[t['datetime'] for t in card.select('time')]==['2026-08-02','2026-12-14'])
+            matrix.append(dict(lang=lang,id=aid,index=rec['publication_index'],artwork=art['hero'] if art else None,rendered=img['src'] if img else 'pending',alt=img.get('alt') if img else None))
+           check(lang+' Hub 11 actual images',sum(c.select_one('.art img') is not None for c in cards)==11)
+           routes.extend([dict(lang=lang,kind='article',route=target[lang]['route'],alt=alt),dict(lang=lang,kind='hub',route='/ru/insights/' if lang=='ru' else '/insights/',alt=alt,article=target[lang]['route'])])
+          (out/'routes.json').write_text(json.dumps(routes,ensure_ascii=False,indent=2))
+          (out/'collection.json').write_text(json.dumps(matrix,ensure_ascii=False,indent=2))
+          (out/'static.json').write_text(json.dumps(dict(source=os.environ['G4_SOURCE'],baseline=os.environ['G4_BASE'],checks=checks,other_html=len(html)-4,existing_assets=len(assets),changed_html=sorted(changed)),indent=2))
+          bad=[x for x in checks if not x['pass_']]
+          print('G4_STATIC',len(checks),'checks',len(bad),'failures',len(html)-4,'unrelated HTML',len(assets),'preexisting assets',flush=True)
+          assert not bad,bad
+          PY
+      - name: Actual local browser integration QA
+        run: |
+          set -euo pipefail
+          npm install --prefix /tmp/g4pw --no-audit --no-fund --no-save playwright@1.56.1
+          npx --prefix /tmp/g4pw playwright install --with-deps chromium webkit
+          python -m http.server 8765 --bind 127.0.0.1 --directory _site >/tmp/g4-server.log 2>&1 &
+          cat >/tmp/g4-browser.cjs <<'JS'
+          const {chromium,webkit}=require('/tmp/g4pw/node_modules/playwright'),fs=require('fs');
+          const out='/tmp/g4-evidence',routes=require(out+'/routes.json'),manifest=require(out+'/assets.json').assets,matrix=require(out+'/collection.json'),phase=process.argv[2],base=phase==='live'?process.env.PREVIEW_BASE:'http://127.0.0.1:8765',results=[];
+          const hero='/assets/img/insights/article01-hero.webp',family=manifest.filter(x=>x.path.includes('hero')).map(x=>'/'+x.path);
+          const expectedWidths=[320,640,960,1280,1672];
+          async function run(browser,engine,r,w,h,dpr=1,js=true){
+           const ctx=await browser.newContext({viewport:{width:w,height:h},deviceScaleFactor:dpr,hasTouch:w<981,javaScriptEnabled:js,reducedMotion:'reduce'});
+           await ctx.route('**/*',q=>q.request().url().startsWith(base+'/')?q.continue():q.abort());
+           const p=await ctx.newPage();p.setDefaultTimeout(18000);
+           const label=[phase,engine,r.lang,r.kind,w,'dpr'+dpr,js?'js':'nojs'].join('-'),checks={},metrics={},responses={};
+           p.on('response',res=>{if(res.url().startsWith(base+'/assets/img/insights/'))responses[new URL(res.url()).pathname]=res.status()});
+           const center=async e=>{await e.evaluate(el=>{let b=el.getBoundingClientRect();window.scrollBy({top:b.top+b.height/2-innerHeight/2,behavior:'instant'})});await p.waitForTimeout(90)};
+           const snap=async(e,name)=>{await center(e);await e.screenshot({path:out+'/'+label+'-'+name+'.png',timeout:18000});};
+           const geom=()=>p.evaluate(()=>({vw:document.documentElement.clientWidth,doc:document.documentElement.scrollWidth}));
+           const imageData=async(img)=>{await center(img);return await img.evaluate(async e=>{await e.decode();let b=e.getBoundingClientRect(),s=getComputedStyle(e);return {src:e.getAttribute('src'),srcset:e.getAttribute('srcset'),sizes:e.getAttribute('sizes'),currentSrc:new URL(e.currentSrc).pathname,complete:e.complete,nw:e.naturalWidth,nh:e.naturalHeight,widthAttr:e.getAttribute('width'),heightAttr:e.getAttribute('height'),alt:e.alt,fit:s.objectFit,x:b.x,right:b.right,width:b.width,height:b.height,vw:document.documentElement.clientWidth,dpr:devicePixelRatio}})};
+           function contrast(a,b){const l=c=>{let k=c.match(/[\d.]+/g).map(Number).slice(0,3).map(v=>{v/=255;return v<=.04045?v/12.92:((v+.055)/1.055)**2.4});return .2126*k[0]+.7152*k[1]+.0722*k[2]};let x=l(a),y=l(b);return (Math.max(x,y)+.05)/(Math.min(x,y)+.05)}
+           try{
+            const res=await p.goto(base+r.route,{waitUntil:'load',timeout:40000});await p.evaluate(()=>document.fonts.ready);
+            checks.http=res.status()===200;checks.noindex=phase==='local'||(res.headers()['x-robots-tag']||'').includes('noindex');
+            metrics.initial=await geom();checks.noOverflow=metrics.initial.doc<=metrics.initial.vw+2;
+            if(r.kind==='article'){
+             const figure=p.locator('[data-g01-hero]'),img=figure.locator('img');
+             const data=await imageData(img);metrics.image=data;
+             checks.heroExact=data.src===hero&&data.currentSrc===hero&&data.nw===1672&&data.nh===941&&data.complete&&responses[hero]===200;
+             checks.intrinsic=data.widthAttr==='1672'&&data.heightAttr==='941'&&data.alt===r.alt;
+             checks.fullFrame=data.fit==='contain'&&Math.abs(data.width/data.height-1672/941)<.015&&data.x>=-1&&data.right<=data.vw+2;
+             const colors=await figure.locator('figcaption').evaluate(e=>({fg:getComputedStyle(e).color,bg:getComputedStyle(e).backgroundColor}));metrics.captionContrast=contrast(colors.fg,colors.bg);checks.captionContrast=metrics.captionContrast>=4.5;
+             await snap(figure,'hero');
+             checks.dates=JSON.stringify(await p.locator('[data-insight-date-history] time').evaluateAll(xs=>xs.map(x=>x.dateTime)))===JSON.stringify(['2026-08-02','2026-12-14']);
+             await snap(p.locator('[data-insight-date-history]'),'dates');
+             checks.map=await p.locator('[data-g01-map] ol li').count()===7&&await p.locator('.g01-exceptions dt').count()===3&&await p.locator('[data-g01-ledger] li').count()===9;
+             checks.tables=await p.locator('[data-g01-table]').count()===2&&await p.locator('[data-g01-row]').count()===13;
+             const mobile=w<1280,ref=p.locator('[data-g01-table="decision"]'),desk=ref.locator('.g01-desktop'),mob=ref.locator('.g01-mobile');
+             checks.presentation=mobile?(await mob.isVisible()&&!await desk.isVisible()):(await desk.isVisible()&&!await mob.isVisible());
+             if(mobile){
+             const disclosure=mob.locator('details').first();
+             const summary=disclosure.locator('summary'),content=disclosure.locator('dd').first(),value=(await content.textContent()).trim();
+             checks.closed=await disclosure.evaluate(e=>!e.open);
+             checks.closedAX=!(await disclosure.ariaSnapshot()).includes(value);
+             await center(summary);await summary.focus();await p.keyboard.press('Tab');await p.keyboard.press('Shift+Tab');
+             checks.visibleFocus=await summary.evaluate(e=>document.activeElement===e&&getComputedStyle(e).outlineStyle!=='none'&&parseFloat(getComputedStyle(e).outlineWidth)>=2);
+             await p.keyboard.press('Enter');checks.keyboardOpen=await disclosure.evaluate(e=>e.open);checks.expandedAX=(await disclosure.ariaSnapshot()).includes(value);
+             const g=await geom();checks.expandedNoOverflow=g.doc<=g.vw+2;
+             const cd=await content.evaluate(e=>({h:e.getBoundingClientRect().height,sw:e.scrollWidth,cw:e.clientWidth,fg:getComputedStyle(e).color,bg:getComputedStyle(e.closest('[data-g01-table]')).backgroundColor}));
+             checks.expandedContent=cd.h>0&&cd.sw<=cd.cw+2;metrics.expandedContrast=contrast(cd.fg,cd.bg);checks.expandedContrast=metrics.expandedContrast>=4.5;
+             if((w===390||w===1440)&&dpr===1)await snap(disclosure,'disclosure-expanded');
+             await summary.focus();await p.keyboard.press('Space');checks.keyboardClose=await disclosure.evaluate(e=>!e.open);
+             }else{checks.desktopCells=await p.locator('.g01-desktop tbody td').evaluateAll(xs=>xs.length===38&&xs.every(e=>e.getBoundingClientRect().height>0&&e.scrollWidth<=e.clientWidth+2));}
+             checks.footer=await p.locator('footer[data-home-footer-golden-r3]').count()===1;
+            }else{
+             const card=p.locator('[data-article-id="lead-response"]'),img=card.locator('.art img');
+             const data=await imageData(img);metrics.image=data;
+             checks.hubActual=data.src===hero&&family.includes(data.currentSrc)&&data.complete&&data.nw>0&&data.nh>0&&responses[data.currentSrc]===200;
+             checks.srcset=expectedWidths.every(n=>data.srcset.includes(n+'w'))&&data.srcset.split(',').length===5&&!!data.sizes;
+             checks.intrinsic=data.widthAttr==='1672'&&data.heightAttr==='941'&&data.alt===r.alt;
+             checks.fullFrame=data.fit==='contain'&&Math.abs(data.width/data.height-16/9)<.025&&data.x>=-1&&data.right<=data.vw+2;
+             checks.canonicalLink=(await card.locator('h4 a').getAttribute('href'))===r.article;
+             checks.dates=JSON.stringify(await card.locator('time').evaluateAll(xs=>xs.map(x=>x.dateTime)))===JSON.stringify(['2026-08-02','2026-12-14']);
+             checks.noPlaceholder=await card.locator('.art.pending').count()===0;
+             checks.collection=await p.locator('[data-article-id]').count()===13&&await p.locator('[data-article-id] .art img').count()===11&&await p.locator('[data-article-id] .art.pending').count()===2;
+             const selected=manifest.find(x=>'/'+x.path===data.currentSrc);metrics.selectedWidth=selected?.width;metrics.renderDemand=Math.round(data.width*dpr);
+             // A fresh context must choose an existing member of the responsive family. Check delivered width against rendered demand without forcing a browser-specific selection.
+             checks.responsive=!!selected&&selected.width>=Math.min(1672,Math.floor(data.width*dpr*.92))&&selected.width<=Math.max(320,Math.ceil(data.width*dpr*2.7));
+             await snap(card,'hub-card');
+             const pathLink=p.locator('details.path a[href="'+r.article+'"]');const pathBox=pathLink.locator('xpath=ancestor::details[1]');checks.pathLink=await pathLink.count()===1&&await pathBox.locator('img').count()===0;
+             if(!await pathBox.evaluate(e=>e.open))await pathBox.locator('summary').click();checks.pathVisible=await pathLink.isVisible();
+             if(w===390||w===1440)await snap(pathBox,'automation-path');
+             if((w===390||w===1440)&&dpr===1&&js){
+              let images=[];
+              for(const m of matrix.filter(m=>m.lang===r.lang&&m.artwork)){
+               const i=p.locator('[data-article-id="'+m.id+'"] .art img');const d=await imageData(i);
+               images.push({id:m.id,expected:m.artwork,src:d.src,currentSrc:d.currentSrc,complete:d.complete,nw:d.nw,nh:d.nh,alt:d.alt,status:responses[d.currentSrc]});
+              }
+              metrics.collection=images;checks.allElevenDecoded=images.length===11&&images.every(i=>i.src===i.expected&&i.complete&&i.nw>0&&i.nh>0&&i.alt&&i.status===200);
+             }
+             const link=card.locator('h4 a');await center(link);await link.focus();await p.keyboard.press('Tab');await p.keyboard.press('Shift+Tab');
+             checks.cardFocus=await link.evaluate(e=>document.activeElement===e&&getComputedStyle(e).outlineStyle!=='none');
+             const c=await link.evaluate(e=>{let n=e;while(n&&getComputedStyle(n).backgroundColor==='rgba(0, 0, 0, 0)')n=n.parentElement;return {fg:getComputedStyle(e).color,bg:getComputedStyle(n||document.body).backgroundColor}});
+             metrics.linkContrast=contrast(c.fg,c.bg);checks.linkContrast=metrics.linkContrast>=4.5;
+             if(w===390||w===1440){const home=await p.goto(base+(r.lang==='ru'?'/ru/':'/'),{waitUntil:'load'});const lead=p.locator('.st-r2__lead-grid');checks.homeTextPlacement=home.status()===200&&await lead.locator('a[href="'+r.article+'"]').count()===2&&await lead.locator('img').count()===0;await snap(lead,'homepage-lead');}
+             checks.footer=await p.locator('footer[data-home-footer-golden-r3]').count()===1;
+            }
+            metrics.final=await geom();checks.finalNoOverflow=metrics.final.doc<=metrics.final.vw+2;
+           }catch(e){checks.exception=false;metrics.error=String(e);try{await p.screenshot({path:out+'/'+label+'-error.png'})}catch{}}
+           finally{results.push({label,engine,lang:r.lang,kind:r.kind,w,h,dpr,js,checks,metrics});await ctx.close();}
+          }
+          (async()=>{
+           await Promise.all([['chromium',chromium],['webkit',webkit]].map(async([engine,driver])=>{const b=await driver.launch();
+            for(const r of routes){
+             for(const [w,h] of [[320,740],[390,844],[430,932],[844,390],[1440,900]])await run(b,engine,r,w,h);
+             if(r.kind==='hub')for(const [w,h] of [[320,740],[390,844],[1440,900]])await run(b,engine,r,w,h,2);
+             await run(b,engine,r,390,844,1,false);
+            }
+            await b.close();
+           }));
+           // DPR pair comparison: on full-width 320 and desktop 1440, 2x must use a larger resource; 390 can legitimately use same 320w.
+           const dprPairs=[];for(const engine of ['chromium','webkit'])for(const lang of ['en','ru'])for(const w of [320,390,1440]){
+            const a=results.find(x=>x.kind==='hub'&&x.engine===engine&&x.lang===lang&&x.w===w&&x.dpr===1&&x.js),b=results.find(x=>x.kind==='hub'&&x.engine===engine&&x.lang===lang&&x.w===w&&x.dpr===2&&x.js);
+            const x=a?.metrics.selectedWidth||0,y=b?.metrics.selectedWidth||0;dprPairs.push({engine,lang,w,dpr1:x,dpr2:y,pass:x>0&&y>=x&&(w===390||y>x)});
+           }
+           fs.writeFileSync(out+'/'+phase+'-browser.json',JSON.stringify({results,dprPairs},null,2));
+           const bad=results.flatMap(r=>Object.entries(r.checks).filter(([k,v])=>!v).map(([k])=>({label:r.label,check:k,metrics:r.metrics})));
+           for(const x of dprPairs)if(!x.pass)bad.push({dprPair:x});
+           console.log('G4_BROWSER',phase,results.length,'scenarios',results.reduce((n,r)=>n+Object.keys(r.checks).length,0)+dprPairs.length,'checks',bad.length,'failures');
+           console.log('G4_DPR',JSON.stringify(dprPairs));console.log(JSON.stringify(bad));if(bad.length)process.exitCode=1;
+          })().catch(e=>{console.error(e);process.exitCode=1});
+          JS
+          node /tmp/g4-browser.cjs local
+      - name: Publish isolated immutable compiled preview
+        run: |
+          set -euo pipefail
+          dest='agent/insights-r4-g4-article01-compiled-20261214'
+          if git ls-remote --heads origin "refs/heads/$dest" | grep -q .; then echo 'Immutable branch exists; refusing overwrite'; exit 1; fi
+          test "$(git rev-parse HEAD)" = "$G4_SOURCE"
+          tmp="$(mktemp -d)"
+          cp -a _site/. "$tmp/"
+          rm -f "$tmp/CNAME"
+          printf '/*\n  X-Robots-Tag: noindex, nofollow\n' > "$tmp/_headers"
+          touch "$tmp/.nojekyll"
+          git checkout --orphan "$dest"
+          find . -mindepth 1 -maxdepth 1 ! -name .git -exec rm -rf -- {} +
+          cp -a "$tmp"/. .
+          git add -A
+          git commit -m "preview: R4-G4 Article01 compiled from $G4_SOURCE"
+          git push origin "HEAD:refs/heads/$dest"
+          echo "G4_COMPILED_SHA=$(git rev-parse HEAD)"
+      - name: Verify immutable four HTTP200 exact HTML and six asset bytes
+        run: |
+          set -euo pipefail
+          python - <<'PY'
+          import os,subprocess,re,json,time,requests,hashlib,io,concurrent.futures
+          from pathlib import Path
+          from PIL import Image
+          sha=subprocess.check_output(['git','rev-parse','HEAD'],text=True).strip()
+          out=Path('/tmp/g4-evidence'); base=None
+          for i in range(40):
+           p=subprocess.run(['gh','api',f'repos/{os.environ["GITHUB_REPOSITORY"]}/commits/{sha}/check-runs'],capture_output=True,text=True)
+           if p.returncode==0:
+            for c in json.loads(p.stdout).get('check_runs',[]):
+             if c['name']=='Cloudflare Pages' and c['conclusion']=='success':
+              m=re.search(r'https://[a-f0-9]{8}\.proaiexpert-github-io\.pages\.dev',(c.get('output') or {}).get('summary') or '')
+              if m:base=m.group()
+           if base:break
+           time.sleep(10)
+          assert base,'immutable deployment unconfirmed'
+          print('G4_IMMUTABLE_BASE='+base)
+          with open(os.environ['GITHUB_ENV'],'a') as f:f.write('PREVIEW_BASE='+base+'\n')
+          routes=json.loads((out/'routes.json').read_text()); assets=json.loads((out/'assets.json').read_text())['assets']
+          def page(r):
+           res=requests.get(base+r['route'],timeout=40)
+           assert res.status_code==200 and not res.history and 'noindex' in res.headers.get('X-Robots-Tag','').lower() and res.content==Path('.'+r['route']+'index.html').read_bytes(),(r,res.status_code)
+           return dict(r,status=res.status_code,noindex=res.headers.get('X-Robots-Tag'),exact=True,sha256=hashlib.sha256(res.content).hexdigest())
+          def asset(a):
+           res=requests.get(base+'/'+a['path'],timeout=40)
+           assert res.status_code==200 and not res.history and res.content==Path(a['path']).read_bytes() and hashlib.sha256(res.content).hexdigest()==a['sha256'],a
+           with Image.open(io.BytesIO(res.content)) as im:im.load();assert im.size==(a['width'],a['height'])
+           return dict(a,status=res.status_code,exact=True)
+          with concurrent.futures.ThreadPoolExecutor(max_workers=6) as p:pages=list(p.map(page,routes));files=list(p.map(asset,assets))
+          (out/'live-exact.json').write_text(json.dumps(dict(source=os.environ['G4_SOURCE'],compiled=sha,base=base,routes=pages,assets=files),ensure_ascii=False,indent=2))
+          for route in ('/','/ru/'):
+           res=requests.get(base+route,timeout=35);assert res.status_code==200 and 'noindex' in res.headers.get('X-Robots-Tag','').lower() and res.content==Path('.'+route+'index.html').read_bytes(),route
+          print('G4_LIVE_EXACT',len(pages),'HTTP200/noindex/exact HTML',len(files),'HTTP200 exact asset bytes; 2 homepage exact')
+          PY
+      - name: Actual immutable live browser integration QA
+        run: node /tmp/g4-browser.cjs live
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: r4-g4-article01-release-evidence
+          path: /tmp/g4-evidence/
+          if-no-files-found: error

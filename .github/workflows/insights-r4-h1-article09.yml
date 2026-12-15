@@ -1,0 +1,199 @@
+name: R4-H1 Article09 focused body QA
+on:
+  push:
+    branches: [qa/insights-r4-h1-article09-20261215]
+    paths: [.github/workflows/insights-r4-h1-article09.yml]
+permissions:
+  contents: write
+  checks: read
+jobs:
+  qa:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      H1_BASE: c896dabcc2a830225d656b29407d343afc463932
+      H1_SOURCE: 3112f2fcb613dcd248731957e415acdae068d612
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 3112f2fcb613dcd248731957e415acdae068d612
+          fetch-depth: 1
+      - name: Scope and preparation
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$H1_SOURCE"
+          test "$(git ls-remote origin refs/heads/main | cut -f1)" = "$H1_BASE"
+          test "$(git ls-remote origin refs/heads/agent/insights-r4-h1-article09-20261215 | cut -f1)" = "$H1_SOURCE"
+          git fetch --no-tags --depth=1 origin "$H1_BASE"
+          mkdir -p /tmp/h1-evidence
+          python -m pip install beautifulsoup4 requests pyyaml --quiet
+      - name: Clean canonical baseline and candidate builds
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$H1_SOURCE"
+          export GEM_HOME="$(ruby -e 'puts Gem.user_dir')"; export PATH="$GEM_HOME/bin:$PATH"
+          gem install --user-install jekyll -v 4.3.4 --no-document
+          gem install --user-install webrick --no-document
+          git worktree add --detach /tmp/h1-base "$H1_BASE"
+          for d in /tmp/h1-base "$PWD"; do
+            (cd "$d"; python scripts/apply-social-preview-defaults.py --mode source --root .; jekyll build --source . --destination _site; python scripts/apply-social-preview-defaults.py --mode site --root _site; python scripts/apply-social-preview-defaults.py --mode check --root _site; node scripts/verify-proai-cube-integrity-r2.mjs; python scripts/validate-site-shell-r1.py --source-root . --site-root _site; python scripts/validate-insights-v2-r1.py --source-root . --site-root _site)
+          done
+      - name: Focused source and compiled preservation gate
+        run: |
+          set -euo pipefail
+          python - <<'PY'
+          import os,json,subprocess,hashlib,re
+          from pathlib import Path
+          from bs4 import BeautifulSoup
+          old=Path('/tmp/h1-base/_site'); new=Path('_site'); out=Path('/tmp/h1-evidence')
+          paths=['insights/process-clarity-comes-before-scalable-automation/index.html','ru/insights/arkhitektura-vkhodyashchego-potoka-poryadok-v-zayavkakh/index.html']
+          checks={}
+          def ck(k,v):checks[k]=bool(v)
+          def soup(p):return BeautifulSoup(p.read_text(),'html.parser')
+          def norm(e):return ' '.join(e.get_text(' ',strip=True).split())
+          def sha(p):return hashlib.sha256(p.read_bytes()).hexdigest()
+          changed=subprocess.check_output(['git','diff','--name-only',os.environ['H1_BASE'],os.environ['H1_SOURCE']],text=True).splitlines()
+          ck('exact two source paths',set(changed)==set(paths))
+          html={str(p.relative_to(old)) for p in old.rglob('*.html')}
+          newhtml={str(p.relative_to(new)) for p in new.rglob('*.html')}
+          ck('HTML set exact',html==newhtml)
+          delta={p for p in html if sha(old/p)!=sha(new/p)}
+          ck('exact two compiled HTML changes',delta==set(paths))
+          assets={str(p.relative_to(old)) for p in (old/'assets').rglob('*') if p.is_file()}
+          newassets={str(p.relative_to(new)) for p in (new/'assets').rglob('*') if p.is_file()}
+          ck('all existing asset bytes unchanged',assets==newassets and all(sha(old/p)==sha(new/p) for p in assets))
+          ck('compiled sitemap exact',sha(old/'sitemap.xml')==sha(new/'sitemap.xml'))
+          routes=[]
+          for lang,path in zip(('en','ru'),paths):
+           raw=subprocess.check_output(['git','show',os.environ['H1_BASE']+':'+path],text=True); src=Path(path).read_text()
+           before=BeautifulSoup(raw,'html.parser'); after=BeautifulSoup(src,'html.parser'); b=soup(old/path); n=soup(new/path)
+           ck(lang+' frontmatter exact',raw.split('---',2)[1]==src.split('---',2)[1])
+           ck(lang+' head exact',str(b.head)==str(n.head))
+           ck(lang+' all original chapters exact',[h['id'] for h in before.select('h2[id]')]==[h['id'] for h in after.select('h2[id]')] and len(after.select('h2[id]'))==10)
+           ck(lang+' exact original matrix',str(before.select_one('table'))==str(after.select_one('table')))
+           headers=[norm(h) for h in after.select('table thead th')][1:]
+           rows=[[norm(c) for c in row.select('th,td')] for row in after.select('table tbody tr')]
+           details=after.select('[data-h1-row]')
+           ck(lang+' six rows 24 cells and mobile semantic parity',len(rows)==len(details)==6 and all(len(row)==4 and [norm(d.summary)]+[norm(dd) for dd in d.select('dd')]==row and [norm(dt) for dt in d.select('dt')]==headers for row,d in zip(rows,details)))
+           ck(lang+' six route stages',len(after.select('[data-h1-route] li'))==6)
+           ck(lang+' four GO and NO-GO checks',len(after.select('.g3__gate section:first-child li'))==len(after.select('.g3__gate section:last-child li'))==4)
+           ck(lang+' four pilot criteria',len(after.select('[data-h1-pilot] li'))==4)
+           oldp=[norm(p) for p in before.select('.g3 p') if not ('g3__hint' in p.get('class',[]) or norm(p).startswith(('Substantively updated','Существенно обновлено')))]
+           newp={norm(p) for p in after.select('.g3 p')}
+           ck(lang+' original narrative paragraphs preserved',all(p in newp for p in oldp))
+           ck(lang+' all original links retained',set(a.get('href') for a in before.select('a[href]'))<=set(a.get('href') for a in after.select('a[href]')))
+           ck(lang+' CTA exact',str(b.select_one('.insight-v2-article-cta'))==str(n.select_one('.insight-v2-article-cta')))
+           ck(lang+' related decisions exact',str(b.select_one('[data-related-decisions]'))==str(n.select_one('[data-related-decisions]')) and n.select_one('[data-related-decisions]') is not None)
+           ck(lang+' Golden Footer exact',str(b.select_one('footer[data-home-footer-golden-r3]'))==str(n.select_one('footer[data-home-footer-golden-r3]')) and n.select_one('footer[data-home-footer-golden-r3]') is not None)
+           ck(lang+' A3 dates exact',str(b.select_one('[data-insight-date-history]'))==str(n.select_one('[data-insight-date-history]')) and [t['datetime'] for t in n.select('[data-insight-date-history] time')]==['2026-04-05','2026-11-14'])
+           art=next(x for x in json.loads(n.select_one('script[type="application/ld+json"]').string)['@graph'] if x['@type']=='Article')
+           ck(lang+' Organization author and dates',art['author']['@type']=='Organization' and art['author']['name']=='ProAI Expert' and art['datePublished']=='2026-04-05' and art['dateModified']=='2026-11-14')
+           routes.append({'lang':lang,'route':'/'+path.removesuffix('index.html')})
+          (out/'routes.json').write_text(json.dumps(routes,ensure_ascii=False))
+          (out/'static.json').write_text(json.dumps(dict(source=os.environ['H1_SOURCE'],base=os.environ['H1_BASE'],checks=checks,other_html=len(html)-2,assets=len(assets),changed=sorted(delta)),indent=2,ensure_ascii=False))
+          bad=[k for k,v in checks.items() if not v]
+          print('H1_STATIC',len(checks),'checks',len(bad),'failures',len(html)-2,'other HTML',len(assets),'existing assets',bad,flush=True)
+          assert not bad
+          PY
+      - name: Actual local browser smoke
+        run: |
+          set -euo pipefail
+          npm install --prefix /tmp/h1pw --no-audit --no-fund --no-save playwright@1.56.1
+          npx --prefix /tmp/h1pw playwright install --with-deps chromium webkit
+          python -m http.server 8765 --bind 127.0.0.1 --directory _site >/tmp/h1-server.log 2>&1 &
+          cat >/tmp/h1-browser.cjs <<'JS'
+          const {chromium,webkit}=require('/tmp/h1pw/node_modules/playwright'),fs=require('fs');
+          const out='/tmp/h1-evidence',routes=require(out+'/routes.json'),phase=process.argv[2],base=phase==='local'?'http://127.0.0.1:8765':process.env.PREVIEW_BASE,results=[];
+          function contrast(a,b){const l=c=>{let k=c.match(/[\d.]+/g).map(Number).slice(0,3).map(v=>{v/=255;return v<=.04045?v/12.92:((v+.055)/1.055)**2.4});return .2126*k[0]+.7152*k[1]+.0722*k[2]};let x=l(a),y=l(b);return (Math.max(x,y)+.05)/(Math.min(x,y)+.05)}
+          async function run(browser,engine,r,w,h,js=true){
+           const ctx=await browser.newContext({viewport:{width:w,height:h},javaScriptEnabled:js,reducedMotion:'reduce',hasTouch:w<981});
+           await ctx.route('**/*',q=>q.request().url().startsWith(base+'/')?q.continue():q.abort());
+           const p=await ctx.newPage();p.setDefaultTimeout(15000);
+           const label=[phase,engine,r.lang,w,js?'js':'nojs'].join('-'),checks={},metrics={};
+           const snap=async(e,name)=>{const eh=await e.evaluate(el=>{const b=el.getBoundingClientRect();window.scrollBy({top:b.top-(b.height>innerHeight-40?12:Math.max(12,(innerHeight-b.height)/2)),behavior:'instant'});return b.height});await p.waitForTimeout(100);await p.screenshot({path:out+'/'+label+'-'+name+'.png',animations:'disabled',timeout:25000});if(eh>h-24){await e.evaluate(el=>window.scrollBy({top:el.getBoundingClientRect().bottom-innerHeight+12,behavior:'instant'}));await p.waitForTimeout(100);await p.screenshot({path:out+'/'+label+'-'+name+'-bottom.png',animations:'disabled',timeout:25000})}};
+           const norm=s=>s.replace(/\s+/g,' ').trim();
+           try{
+            const res=await p.goto(base+r.route,{waitUntil:'load',timeout:35000});await p.evaluate(()=>document.fonts.ready);
+            checks.http=res.status()===200;checks.noindex=phase==='local'||(res.headers()['x-robots-tag']||'').includes('noindex');
+            const geom=()=>p.evaluate(()=>({vw:document.documentElement.clientWidth,doc:document.documentElement.scrollWidth}));metrics.initial=await geom();checks.noOverflow=metrics.initial.doc<=metrics.initial.vw+2;
+            const route=p.locator('[data-h1-route]'),matrix=p.locator('[data-h1-matrix]'),pilot=p.locator('[data-h1-pilot]'),gate=p.locator('.g3__gate');
+            checks.route=await route.locator('li').count()===6&&await route.locator('.h1-route-stop').isVisible();checks.pilot=await pilot.locator('li').count()===4&&await pilot.locator('.h1-final').isVisible();checks.gate=await gate.locator('li').count()===8;
+            checks.anchors=await p.locator('.g3 h2[id]').count()===10;checks.footer=await p.locator('footer[data-home-footer-golden-r3]').count()===1;
+            const blocks=await p.locator('[data-h1-route], [data-h1-matrix], [data-h1-pilot], .g3__gate').evaluateAll(es=>es.map(e=>({w:e.getBoundingClientRect().width,sw:e.scrollWidth,cw:e.clientWidth,h:e.getBoundingClientRect().height})));metrics.blocks=blocks;checks.blocksFit=blocks.every(x=>x.sw<=x.cw+2&&x.h>0);
+            const desk=matrix.locator('.h1-desktop'),mob=matrix.locator('.h1-mobile'),small=w<1280;
+            checks.presentation=(await desk.isVisible())===!small&&(await mob.isVisible())===small;
+            const rows=await desk.locator('tbody tr').evaluateAll(rs=>rs.map(row=>Array.from(row.querySelectorAll('th,td')).map(c=>c.textContent.replace(/\s+/g,' ').trim())));
+            const ds=await mob.locator('details').evaluateAll(rs=>rs.map(row=>[row.querySelector('summary').textContent,...Array.from(row.querySelectorAll('dd')).map(c=>c.textContent)].map(s=>s.replace(/\s+/g,' ').trim())));
+            checks.parity=rows.length===6&&rows.every(x=>x.length===4)&&JSON.stringify(rows)===JSON.stringify(ds);
+            const capture=(w===320||w===390||w===1440)&&js;
+            if(capture){await snap(route,'route');await snap(gate,'gate');await snap(pilot,'pilot');await snap(matrix,'matrix');}
+            if(small){
+             const d=mob.locator('details');checks.closed=await d.evaluateAll(es=>es.every(e=>!e.open));
+             for(let i=0;i<6;i++){const item=d.nth(i),summary=item.locator('summary');await summary.click();checks['open'+i]=await item.evaluate(e=>e.open)&&await item.locator('dd').evaluateAll(xs=>xs.length===3&&xs.every(e=>e.getBoundingClientRect().height>0&&e.scrollWidth<=e.clientWidth+2));if(i===0&&capture)await snap(item,'expanded');await summary.click();checks['close'+i]=await item.evaluate(e=>!e.open)}
+             const summary=d.first().locator('summary');await summary.focus();await p.keyboard.press('Shift+Tab');await p.keyboard.press('Tab');checks.keyboardFocus=await summary.evaluate(e=>document.activeElement===e);await p.keyboard.press('Enter');checks.keyboardOpen=await d.first().evaluate(e=>e.open);await p.keyboard.press('Space');checks.keyboardClose=await d.first().evaluate(e=>!e.open);
+            }else{checks.desktopCells=await desk.locator('tbody th,tbody td').evaluateAll(es=>es.length===24&&es.every(e=>e.getBoundingClientRect().height>0&&e.scrollWidth<=e.clientWidth+2))}
+            const c=await route.locator('li span').first().evaluate(e=>({fg:getComputedStyle(e).color,bg:getComputedStyle(e.closest('[data-h1-route]')).backgroundColor}));metrics.routeContrast=contrast(c.fg,c.bg);checks.contrast=metrics.routeContrast>=4.5;metrics.final=await geom();checks.finalOverflow=metrics.final.doc<=metrics.final.vw+2;
+           }catch(e){checks.exception=false;metrics.error=String(e);try{await p.screenshot({path:out+'/'+label+'-error.png',timeout:10000})}catch{}}
+           results.push({label,checks,metrics});await ctx.close();
+          }
+          (async()=>{for(const [engine,type] of [['chromium',chromium],['webkit',webkit]]){const browser=await type.launch();for(const r of routes){const sizes=phase==='local'?[[390,844],[1440,900]]:[[320,740],[390,844],[430,932],[844,390],[1440,900]];for(const [w,h] of sizes)await run(browser,engine,r,w,h);if(phase==='live')await run(browser,engine,r,390,844,false)}await browser.close()}const bad=results.flatMap(r=>Object.entries(r.checks).filter(x=>!x[1]).map(([k])=>({label:r.label,check:k,metrics:r.metrics})));fs.writeFileSync(out+'/'+phase+'-browser.json',JSON.stringify({results,bad},null,2));console.log('H1_BROWSER',phase,results.length,'scenarios',results.reduce((n,r)=>n+Object.keys(r.checks).length,0),'checks',bad.length,'failures',JSON.stringify(bad));if(bad.length)process.exitCode=1})().catch(e=>{console.error(e);process.exitCode=1});
+          JS
+          node /tmp/h1-browser.cjs local
+      - name: Publish isolated immutable compiled preview
+        run: |
+          set -euo pipefail
+          dest='agent/insights-r4-h1-article09-compiled-20261215'
+          if git ls-remote --heads origin "refs/heads/$dest" | grep -q .; then echo 'Immutable branch exists; refusing overwrite'; exit 1; fi
+          test "$(git rev-parse HEAD)" = "$H1_SOURCE"
+          tmp="$(mktemp -d)"
+          cp -a _site/. "$tmp/"
+          rm -f "$tmp/CNAME"
+          printf '/*\n  X-Robots-Tag: noindex, nofollow\n' > "$tmp/_headers"
+          touch "$tmp/.nojekyll"
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git checkout --orphan "$dest"
+          find . -mindepth 1 -maxdepth 1 ! -name .git -exec rm -rf -- {} +
+          cp -a "$tmp"/. .
+          git add -A
+          git commit -m "preview: R4-H1 Article09 compiled from $H1_SOURCE"
+          git push origin "HEAD:refs/heads/$dest"
+          echo "H1_COMPILED_SHA=$(git rev-parse HEAD)"
+      - name: Verify immutable HTTP and exact HTML
+        run: |
+          set -euo pipefail
+          python - <<'PY'
+          import os,subprocess,re,json,time,requests,hashlib
+          from pathlib import Path
+          sha=subprocess.check_output(['git','rev-parse','HEAD'],text=True).strip()
+          out=Path('/tmp/h1-evidence');base=None
+          for i in range(40):
+           p=subprocess.run(['gh','api',f'repos/{os.environ["GITHUB_REPOSITORY"]}/commits/{sha}/check-runs'],capture_output=True,text=True)
+           if p.returncode==0:
+            for c in json.loads(p.stdout).get('check_runs',[]):
+             if c['name']=='Cloudflare Pages' and c['conclusion']=='success':
+              m=re.search(r'https://[a-f0-9]{8}\.proaiexpert-github-io\.pages\.dev',(c.get('output') or {}).get('summary') or '')
+              if m:base=m.group()
+           if base:break
+           time.sleep(10)
+          assert base,'immutable deployment unconfirmed'
+          print('H1_IMMUTABLE_BASE='+base)
+          with open(os.environ['GITHUB_ENV'],'a') as f:f.write('PREVIEW_BASE='+base+'\n')
+          pages=[]
+          for r in json.loads((out/'routes.json').read_text()):
+           res=requests.get(base+r['route'],timeout=35)
+           assert res.status_code==200 and not res.history and 'noindex' in res.headers.get('X-Robots-Tag','').lower() and res.content==Path('.'+r['route']+'index.html').read_bytes(),r
+           pages.append(dict(r,status=200,sha256=hashlib.sha256(res.content).hexdigest(),noindex=res.headers['X-Robots-Tag']))
+          (out/'live-exact.json').write_text(json.dumps(dict(source=os.environ['H1_SOURCE'],compiled=sha,base=base,pages=pages),indent=2))
+          print('H1_LIVE_EXACT',len(pages),'HTTP200/noindex/exact HTML')
+          PY
+      - name: Actual immutable browser QA
+        run: node /tmp/h1-browser.cjs live
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: r4-h1-article09-evidence
+          path: /tmp/h1-evidence/
+          if-no-files-found: error
+          compression-level: 6

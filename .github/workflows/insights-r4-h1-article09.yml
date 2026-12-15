@@ -12,12 +12,12 @@ jobs:
     timeout-minutes: 20
     env:
       H1_BASE: c896dabcc2a830225d656b29407d343afc463932
-      H1_SOURCE: 3112f2fcb613dcd248731957e415acdae068d612
+      H1_SOURCE: 89529cfebbbd6fe82b01c17c5b9ee7e69df6b6e0
       GH_TOKEN: ${{ github.token }}
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: 3112f2fcb613dcd248731957e415acdae068d612
+          ref: 89529cfebbbd6fe82b01c17c5b9ee7e69df6b6e0
           fetch-depth: 1
       - name: Scope and preparation
         run: |
@@ -111,7 +111,7 @@ jobs:
            await ctx.route('**/*',q=>q.request().url().startsWith(base+'/')?q.continue():q.abort());
            const p=await ctx.newPage();p.setDefaultTimeout(15000);
            const label=[phase,engine,r.lang,w,js?'js':'nojs'].join('-'),checks={},metrics={};
-           const snap=async(e,name)=>{const eh=await e.evaluate(el=>{const b=el.getBoundingClientRect();window.scrollBy({top:b.top-(b.height>innerHeight-40?12:Math.max(12,(innerHeight-b.height)/2)),behavior:'instant'});return b.height});await p.waitForTimeout(100);await p.screenshot({path:out+'/'+label+'-'+name+'.png',animations:'disabled',timeout:25000});if(eh>h-24){await e.evaluate(el=>window.scrollBy({top:el.getBoundingClientRect().bottom-innerHeight+12,behavior:'instant'}));await p.waitForTimeout(100);await p.screenshot({path:out+'/'+label+'-'+name+'-bottom.png',animations:'disabled',timeout:25000})}};
+           const snap=async(e,name)=>{const eh=await e.evaluate(el=>{const b=el.getBoundingClientRect();window.scrollBy({top:b.top-(b.height>innerHeight-110?88:Math.max(88,(innerHeight-b.height)/2)),behavior:'instant'});return b.height});await p.waitForTimeout(100);await p.screenshot({path:out+'/'+label+'-'+name+'.png',animations:'disabled',timeout:25000});if(eh>h-24){await e.evaluate(el=>window.scrollBy({top:el.getBoundingClientRect().bottom-innerHeight+12,behavior:'instant'}));await p.waitForTimeout(100);await p.screenshot({path:out+'/'+label+'-'+name+'-bottom.png',animations:'disabled',timeout:25000})}};
            const norm=s=>s.replace(/\s+/g,' ').trim();
            try{
             const res=await p.goto(base+r.route,{waitUntil:'load',timeout:35000});await p.evaluate(()=>document.fonts.ready);
@@ -132,7 +132,7 @@ jobs:
              const d=mob.locator('details');checks.closed=await d.evaluateAll(es=>es.every(e=>!e.open));
              for(let i=0;i<6;i++){const item=d.nth(i),summary=item.locator('summary');await summary.click();checks['open'+i]=await item.evaluate(e=>e.open)&&await item.locator('dd').evaluateAll(xs=>xs.length===3&&xs.every(e=>e.getBoundingClientRect().height>0&&e.scrollWidth<=e.clientWidth+2));if(i===0&&capture)await snap(item,'expanded');await summary.click();checks['close'+i]=await item.evaluate(e=>!e.open)}
              const summary=d.first().locator('summary');await summary.focus();await p.keyboard.press('Shift+Tab');await p.keyboard.press('Tab');checks.keyboardFocus=await summary.evaluate(e=>document.activeElement===e);await p.keyboard.press('Enter');checks.keyboardOpen=await d.first().evaluate(e=>e.open);await p.keyboard.press('Space');checks.keyboardClose=await d.first().evaluate(e=>!e.open);
-            }else{checks.desktopCells=await desk.locator('tbody th,tbody td').evaluateAll(es=>es.length===24&&es.every(e=>e.getBoundingClientRect().height>0&&e.scrollWidth<=e.clientWidth+2))}
+             }else{checks.desktopCells=await desk.locator('tbody th,tbody td').evaluateAll(es=>es.length===24&&es.every(e=>e.getBoundingClientRect().height>0&&e.scrollWidth<=e.clientWidth+2));const dg=await desk.evaluate(e=>{const wrap=e.getBoundingClientRect(),t=e.querySelector('table'),b=t.getBoundingClientRect(),hs=[...t.querySelectorAll('thead th')];return {wrap:wrap.width,table:b.width,sw:e.scrollWidth,cw:e.clientWidth,last:hs[3].getBoundingClientRect().width,headers:hs.every(c=>c.getBoundingClientRect().right<=wrap.right+2&&c.scrollWidth<=c.clientWidth+2&&getComputedStyle(c).whiteSpace==='normal')}});metrics.desktopMatrix=dg;checks.desktopMatrixFit=dg.sw<=dg.cw+2&&dg.table<=dg.wrap+2&&dg.last/dg.table>=.32&&dg.headers}
             const c=await route.locator('li span').first().evaluate(e=>({fg:getComputedStyle(e).color,bg:getComputedStyle(e.closest('[data-h1-route]')).backgroundColor}));metrics.routeContrast=contrast(c.fg,c.bg);checks.contrast=metrics.routeContrast>=4.5;metrics.final=await geom();checks.finalOverflow=metrics.final.doc<=metrics.final.vw+2;
            }catch(e){checks.exception=false;metrics.error=String(e);try{await p.screenshot({path:out+'/'+label+'-error.png',timeout:10000})}catch{}}
            results.push({label,checks,metrics});await ctx.close();
@@ -143,7 +143,7 @@ jobs:
       - name: Publish isolated immutable compiled preview
         run: |
           set -euo pipefail
-          dest='agent/insights-r4-h1-article09-compiled-20261215'
+          dest='agent/insights-r4-h1-article09-r1-compiled-20261215'
           if git ls-remote --heads origin "refs/heads/$dest" | grep -q .; then echo 'Immutable branch exists; refusing overwrite'; exit 1; fi
           test "$(git rev-parse HEAD)" = "$H1_SOURCE"
           tmp="$(mktemp -d)"
@@ -193,7 +193,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: r4-h1-article09-evidence
+          name: r4-h1-article09-final-evidence
           path: /tmp/h1-evidence/
           if-no-files-found: error
           compression-level: 6

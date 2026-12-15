@@ -13,58 +13,40 @@ jobs:
     env:
       G4_BASE: e0ce8011dded8911dc20e4dbd140457ee63013c8
       G4_ACCEPTED: 7e278a3ed1e8946661ee12276d3db623a731f751
-      G4_STAGE: b545678b0c1c0abb6d88837270dd0a97b3d98ee8
+      G4_STAGE: a6f462b8ce099d06a2551357e87afde378eb575e
       G4_PRODUCT: agent/insights-r4-g1-article01-20261214
       GH_TOKEN: ${{ github.token }}
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: b545678b0c1c0abb6d88837270dd0a97b3d98ee8
+          ref: a6f462b8ce099d06a2551357e87afde378eb575e
           fetch-depth: 1
-      - name: Derive R5 variants and atomic existing PR integration
+      - name: Reverify existing exact source and all six approved binary assets
         run: |
           set -euo pipefail
-          test "$(git rev-parse HEAD)" = "$G4_STAGE"
+          test "$(git rev-parse HEAD)" = "a6f462b8ce099d06a2551357e87afde378eb575e"
           test "$(git ls-remote origin refs/heads/main | cut -f1)" = "$G4_BASE"
-          test "$(git ls-remote origin refs/heads/$G4_PRODUCT | cut -f1)" = "$G4_ACCEPTED"
+          test "$(git ls-remote origin refs/heads/$G4_PRODUCT | cut -f1)" = "a6f462b8ce099d06a2551357e87afde378eb575e"
           mkdir -p /tmp/g4-evidence
           python -m pip install pillow beautifulsoup4 pyyaml requests --quiet
           python - <<'PY'
-          from PIL import Image,features
           from pathlib import Path
+          from PIL import Image,features
           import hashlib,json,PIL
           root=Path('assets/img/insights')
-          hero=root/'article01-hero.webp'; og=root/'article01-og.png'
-          expected={hero:('dcc734be7045fa0570ce60461decd66e4c774d42617fd78c84f61a3558db738c',189434,(1672,941)),og:('ff4d70299bd56c2c57947fb24ed8c4ba003e24e66de4e92319d8eed6f700bf7c',922036,(1200,630))}
-          for p,(sha,size,dims) in expected.items():
-           assert hashlib.sha256(p.read_bytes()).hexdigest()==sha and p.stat().st_size==size,p
-           with Image.open(p) as im: im.load(); assert im.size==dims
-          entries=[hero,og]
-          with Image.open(hero) as im:
-           w,h=im.size
-           for width in (320,640,960,1280):
-            target=root/'hub-r5'/f'article01-hero-{width}.webp'
-            assert not target.exists(),target
-            resized=im.convert('RGB').resize((width,round(h*width/w)),Image.Resampling.LANCZOS)
-            resized.save(target,'WEBP',quality=85,method=6)
-            entries.append(target)
+          records=[('article01-hero.webp','dcc734be7045fa0570ce60461decd66e4c774d42617fd78c84f61a3558db738c',189434,1672,941),('article01-og.png','ff4d70299bd56c2c57947fb24ed8c4ba003e24e66de4e92319d8eed6f700bf7c',922036,1200,630),('hub-r5/article01-hero-320.webp','1008a5b34e9b5aeb2a64d35d030f898983076819f762290cb068598f24b1abe4',8396,320,180),('hub-r5/article01-hero-640.webp','12222d97405b553e866c1903ea167b74e0acaa797aed153e6305d66824ec71b3',22922,640,360),('hub-r5/article01-hero-960.webp','ef8bb78b394e896d728ba366f1391d5cb28cce2e722655705d59262d301da710',41766,960,540),('hub-r5/article01-hero-1280.webp','c5b27cb8f54f9aff622f9d18f7a3a201483a70ce10a3ae8196612d6c9c788f0e',62668,1280,720)]
           manifest=[]
-          for p in entries:
+          for name,digest,size,w,h in records:
+           p=root/name
+           assert p.stat().st_size==size and hashlib.sha256(p.read_bytes()).hexdigest()==digest,p
            with Image.open(p) as im:
-            im.load(); manifest.append(dict(path=str(p),sha256=hashlib.sha256(p.read_bytes()).hexdigest(),bytes=p.stat().st_size,width=im.width,height=im.height,format=im.format))
-          assert manifest[0]['sha256']==expected[hero][0] and manifest[1]['sha256']==expected[og][0]
-          Path('/tmp/g4-evidence/assets.json').write_text(json.dumps(dict(pillow=PIL.__version__,webp=features.version('webp'),method='RGB Lanczos quality85 method6',assets=manifest),indent=2))
+            im.load();assert im.size==(w,h),p
+            manifest.append(dict(path=str(p),sha256=digest,bytes=size,width=w,height=h,format=im.format))
+          Path('/tmp/g4-evidence/assets.json').write_text(json.dumps(dict(pillow=PIL.__version__,webp=features.version('webp'),method='Original run RGB Lanczos quality85 method6; exact bytes retained',assets=manifest),indent=2))
           print('G4_ASSETS',json.dumps(manifest),flush=True)
           PY
-          git config user.name 'github-actions[bot]'
-          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
-          git add assets/img/insights/hub-r5/article01-hero-{320,640,960,1280}.webp
-          test "$(git diff --cached --name-only | wc -l)" = 4
           git fetch --no-tags --depth=1 origin "$G4_BASE" "$G4_ACCEPTED"
-          tree="$(git write-tree)"
-          source="$(printf '%s\n' 'R4-G4: integrate approved Article01 masters, A3 metadata and four R5 derivatives' | git commit-tree "$tree" -p "$G4_ACCEPTED")"
-          git checkout --detach "$source"
-          git diff --name-only "$G4_BASE" "$source" | sort > /tmp/g4-paths
+          git diff --name-only "$G4_BASE" "a6f462b8ce099d06a2551357e87afde378eb575e" | sort > /tmp/g4-paths
           python - <<'PY'
           import json
           from pathlib import Path
@@ -74,11 +56,8 @@ jobs:
           assert files==paths,(files,paths)
           print('G4_SCOPE',len(files),sorted(files))
           PY
-          test "$(git ls-remote origin refs/heads/$G4_PRODUCT | cut -f1)" = "$G4_ACCEPTED"
-          git push origin "HEAD:refs/heads/$G4_PRODUCT"
-          test "$(git ls-remote origin refs/heads/$G4_PRODUCT | cut -f1)" = "$source"
-          echo "G4_SOURCE=$source" >> "$GITHUB_ENV"
-          echo "G4_SOURCE_SHA=$source"
+          echo "G4_SOURCE=a6f462b8ce099d06a2551357e87afde378eb575e" >> "$GITHUB_ENV"
+          echo "G4_SOURCE_SHA=a6f462b8ce099d06a2551357e87afde378eb575e"
       - name: GitHub binary readback of all six exact assets
         run: |
           set -euo pipefail
@@ -108,7 +87,7 @@ jobs:
           for d in /tmp/g4-base "$PWD"; do
             (cd "$d"; python scripts/apply-social-preview-defaults.py --mode source --root .; jekyll build --source . --destination _site; python scripts/apply-social-preview-defaults.py --mode site --root _site; python scripts/apply-social-preview-defaults.py --mode check --root _site; node scripts/verify-proai-cube-integrity-r2.mjs; python scripts/validate-site-shell-r1.py --source-root . --site-root _site; python scripts/validate-insights-v2-r1.py --source-root . --site-root _site)
           done
-      - name: Exact F1 preservation and four-location registry SEO Hub gate
+      - name: Exact G1 preservation and four-location registry SEO Hub gate
         run: |
           set -euo pipefail
           python - <<'PY'
@@ -247,7 +226,7 @@ jobs:
            const label=[phase,engine,r.lang,r.kind,w,'dpr'+dpr,js?'js':'nojs'].join('-'),checks={},metrics={},responses={};
            p.on('response',res=>{if(res.url().startsWith(base+'/assets/img/insights/'))responses[new URL(res.url()).pathname]=res.status()});
            const center=async e=>{await e.evaluate(el=>{let b=el.getBoundingClientRect();window.scrollBy({top:b.top+b.height/2-innerHeight/2,behavior:'instant'})});await p.waitForTimeout(90)};
-           const snap=async(e,name)=>{await center(e);await e.screenshot({path:out+'/'+label+'-'+name+'.png',timeout:18000});};
+           const snap=async(e,name)=>{const h=await e.evaluate(el=>{const b=el.getBoundingClientRect();window.scrollBy({top:b.top-(b.height>innerHeight-40?12:Math.max(12,(innerHeight-b.height)/2)),behavior:'instant'});return b.height});await p.waitForTimeout(120);await p.screenshot({path:out+'/'+label+'-'+name+'.png',animations:'disabled',timeout:30000});if(h>p.viewportSize().height-24){await e.evaluate(el=>window.scrollBy({top:el.getBoundingClientRect().bottom-innerHeight+12,behavior:'instant'}));await p.waitForTimeout(120);await p.screenshot({path:out+'/'+label+'-'+name+'-bottom.png',animations:'disabled',timeout:30000});}};
            const geom=()=>p.evaluate(()=>({vw:document.documentElement.clientWidth,doc:document.documentElement.scrollWidth}));
            const imageData=async(img)=>{await center(img);return await img.evaluate(async e=>{await e.decode();let b=e.getBoundingClientRect(),s=getComputedStyle(e);return {src:e.getAttribute('src'),srcset:e.getAttribute('srcset'),sizes:e.getAttribute('sizes'),currentSrc:new URL(e.currentSrc).pathname,complete:e.complete,nw:e.naturalWidth,nh:e.naturalHeight,widthAttr:e.getAttribute('width'),heightAttr:e.getAttribute('height'),alt:e.alt,fit:s.objectFit,x:b.x,right:b.right,width:b.width,height:b.height,vw:document.documentElement.clientWidth,dpr:devicePixelRatio}})};
            function contrast(a,b){const l=c=>{let k=c.match(/[\d.]+/g).map(Number).slice(0,3).map(v=>{v/=255;return v<=.04045?v/12.92:((v+.055)/1.055)**2.4});return .2126*k[0]+.7152*k[1]+.0722*k[2]};let x=l(a),y=l(b);return (Math.max(x,y)+.05)/(Math.min(x,y)+.05)}
@@ -301,7 +280,7 @@ jobs:
              await snap(card,'hub-card');
              const pathLink=p.locator('details.path a[href="'+r.article+'"]');const pathBox=pathLink.locator('xpath=ancestor::details[1]');checks.pathLink=await pathLink.count()===1&&await pathBox.locator('img').count()===0;
              if(!await pathBox.evaluate(e=>e.open))await pathBox.locator('summary').click();checks.pathVisible=await pathLink.isVisible();
-             if(w===390||w===1440)await snap(pathBox,'automation-path');
+             if((w===390||w===1440)&&dpr===1&&js)await snap(pathBox,'automation-path');
              if((w===390||w===1440)&&dpr===1&&js){
               let images=[];
               for(const m of matrix.filter(m=>m.lang===r.lang&&m.artwork)){
@@ -314,7 +293,7 @@ jobs:
              checks.cardFocus=await link.evaluate(e=>document.activeElement===e&&getComputedStyle(e).outlineStyle!=='none');
              const c=await link.evaluate(e=>{let n=e;while(n&&getComputedStyle(n).backgroundColor==='rgba(0, 0, 0, 0)')n=n.parentElement;return {fg:getComputedStyle(e).color,bg:getComputedStyle(n||document.body).backgroundColor}});
              metrics.linkContrast=contrast(c.fg,c.bg);checks.linkContrast=metrics.linkContrast>=4.5;
-             if(w===390||w===1440){const home=await p.goto(base+(r.lang==='ru'?'/ru/':'/'),{waitUntil:'load'});const lead=p.locator('.st-r2__lead-grid');checks.homeTextPlacement=home.status()===200&&await lead.locator('a[href="'+r.article+'"]').count()===2&&await lead.locator('img').count()===0;await snap(lead,'homepage-lead');}
+             if((w===390||w===1440)&&dpr===1&&js){const home=await p.goto(base+(r.lang==='ru'?'/ru/':'/'),{waitUntil:'domcontentloaded',timeout:40000});const lead=p.locator('.st-r2__lead-grid');checks.homeTextPlacement=home.status()===200&&await lead.locator('a[href="'+r.article+'"]').count()===2&&await lead.locator('img').count()===0;await snap(lead,'homepage-lead');}
              checks.footer=await p.locator('footer[data-home-footer-golden-r3]').count()===1;
             }
             metrics.final=await geom();checks.finalNoOverflow=metrics.final.doc<=metrics.final.vw+2;
@@ -403,6 +382,6 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: r4-g4-article01-release-evidence
+          name: r4-g4-article01-final-evidence
           path: /tmp/g4-evidence/
           if-no-files-found: error

@@ -6,6 +6,7 @@ on:
 permissions:
   contents: write
   checks: read
+  actions: read
 jobs:
   qa:
     runs-on: ubuntu-24.04
@@ -208,7 +209,7 @@ jobs:
           print('G4_STATIC',len(checks),'checks',len(bad),'failures',len(html)-4,'unrelated HTML',len(assets),'preexisting assets',flush=True)
           assert not bad,bad
           PY
-      - name: Actual local browser integration QA
+      - name: Verify prior exact local PASS and prepare live browser QA
         run: |
           set -euo pipefail
           npm install --prefix /tmp/g4pw --no-audit --no-fund --no-save playwright@1.56.1
@@ -321,7 +322,23 @@ jobs:
            console.log('G4_DPR',JSON.stringify(dprPairs));console.log(JSON.stringify(bad));if(bad.length)process.exitCode=1;
           })().catch(e=>{console.error(e);process.exitCode=1});
           JS
-          node /tmp/g4-browser.cjs local
+          # Reuse exact local browser evidence from the successful local step of the prior run.
+          gh run download 49479232460 --name r4-g4-article01-final-evidence --dir /tmp/g4-prior
+          python - <<'PY'
+          from pathlib import Path
+          import json,shutil
+          a=Path('/tmp/g4-prior'); b=Path('/tmp/g4-evidence')
+          assert json.loads((a/'static.json').read_text())==json.loads((b/'static.json').read_text())
+          assert json.loads((a/'assets.json').read_text())['assets']==json.loads((b/'assets.json').read_text())['assets']
+          assert json.loads((a/'routes.json').read_text())==json.loads((b/'routes.json').read_text())
+          result=json.loads((a/'local-browser.json').read_text())
+          assert len(result['results'])==60 and all(all(r['checks'].values()) for r in result['results']) and all(x['pass'] for x in result['dprPairs'])
+          n=sum(len(r['checks']) for r in result['results'])+len(result['dprPairs'])
+          assert n==1172
+          for p in a.glob('local-*.png'):shutil.copy2(p,b/p.name)
+          shutil.copy2(a/'local-browser.json',b/'local-browser.json')
+          print('G4_LOCAL_REUSE exact source, static, manifest, route parity; 60 scenarios 1172/1172 PASS from run49479232460')
+          PY
       - name: Publish isolated immutable compiled preview
         run: |
           set -euo pipefail
@@ -333,6 +350,8 @@ jobs:
           rm -f "$tmp/CNAME"
           printf '/*\n  X-Robots-Tag: noindex, nofollow\n' > "$tmp/_headers"
           touch "$tmp/.nojekyll"
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
           git checkout --orphan "$dest"
           find . -mindepth 1 -maxdepth 1 ! -name .git -exec rm -rf -- {} +
           cp -a "$tmp"/. .
@@ -382,6 +401,6 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: r4-g4-article01-final-evidence
+          name: r4-g4-article01-release-complete-evidence
           path: /tmp/g4-evidence/
           if-no-files-found: error

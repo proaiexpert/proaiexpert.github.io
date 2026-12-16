@@ -191,6 +191,15 @@ ARTICLE01_SOCIAL = {
 }
 
 
+# Article09 exact approved Calibrated Release OG.
+ARTICLE09_IMAGE = "https://proai-expert.com/assets/img/insights/article09-og.png"
+ARTICLE09_PNG = Path("assets/img/insights/article09-og.png")
+ARTICLE09_PNG_SHA256 = "b1caec93df04e03264c921ba1dfd11172ee16afc312a41e5f4b6d52ffbdae593"
+ARTICLE09_SOCIAL = {
+    Path("insights/process-clarity-comes-before-scalable-automation/index.html"): (ARTICLE09_IMAGE, "A precision dial gauge above a rectangular test piece, held by an amber mechanical stop before an open track."),
+    Path("ru/insights/arkhitektura-vkhodyashchego-potoka-poryadok-v-zayavkakh/index.html"): (ARTICLE09_IMAGE, "Стрелочный измерительный прибор над прямоугольной деталью, которую удерживает янтарный механический стопор перед свободным путём."),
+}
+
 ASSETS = {
     "en": {
         "filename": "proai-home-og-en-r1-1.png",
@@ -281,6 +290,7 @@ def validate_assets(root: Path) -> None:
     check_png(root / ARTICLE04_PNG, ARTICLE04_PNG_SHA256)
     check_png(root / ARTICLE05_PNG, ARTICLE05_PNG_SHA256)
     check_png(root / ARTICLE01_PNG, ARTICLE01_PNG_SHA256)
+    check_png(root / ARTICLE09_PNG, ARTICLE09_PNG_SHA256)
 
 
 def is_ru_page(rel: Path, text: str) -> bool:
@@ -303,6 +313,8 @@ def is_ru_page(rel: Path, text: str) -> bool:
 
 def social_values(rel: Path, is_ru: bool) -> tuple[str, str]:
     # Use exact approved per-article routes; all other pages retain global defaults.
+    if rel in ARTICLE09_SOCIAL:
+        return ARTICLE09_SOCIAL[rel]
     if rel in ARTICLE01_SOCIAL:
         return ARTICLE01_SOCIAL[rel]
     if rel in ARTICLE05_SOCIAL:

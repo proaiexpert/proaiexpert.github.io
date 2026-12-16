@@ -76,9 +76,10 @@
   let panel=null,dispose=()=>{};
   function closePanel(restore=true){
     dispose();dispose=()=>{};
+    document.body.classList.remove('fs17-document-open');
     if(panel){panel.remove();panel=null}
     link.setAttribute('aria-expanded','false');
-    if(restore)link.focus({preventScroll:true});
+    if(restore){link.focus({preventScroll:true});link.scrollIntoView({block:'center',behavior:'auto'})}
   }
   function showPanel(){
     closePanel(false);refresh();
@@ -96,7 +97,7 @@
       m.className='mark';m.dataset.mark='';item.className='item';item.textContent=box.closest('label').querySelector('span:last-child').textContent;
       li.append(m,item);p.querySelector('ol').append(li);
     }
-    root.after(p);panel=p;dispose=activateDocument(p,bits());link.setAttribute('aria-expanded','true');
+    root.after(p);panel=p;document.body.classList.add('fs17-document-open');dispose=activateDocument(p,bits());link.setAttribute('aria-expanded','true');
     const heading=p.querySelector('h3');heading.focus({preventScroll:true});p.scrollIntoView({block:'start',behavior:'instant'});
   }
   const changed=()=>{refresh();if(panel)closePanel(false)};

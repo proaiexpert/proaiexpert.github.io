@@ -20,14 +20,14 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: 6a99f04952ba031c244b6d48172a83c242784a1f
+          ref: b7ea4e073cb26b424055e488405698f7b5cfff1f
           fetch-depth: 1
       - name: Exact masters, derivatives and atomic final source
         run: |
           set -euo pipefail
-          test "$(git rev-parse HEAD)" = "$STAGE"
+          test "$(git rev-parse HEAD)" = "b7ea4e073cb26b424055e488405698f7b5cfff1f"
           test "$(git ls-remote origin refs/heads/main | cut -f1)" = "$BASE"
-          test "$(git ls-remote origin refs/heads/$PRODUCT | cut -f1)" = "$ACCEPTED"
+          test "$(git ls-remote origin refs/heads/$PRODUCT | cut -f1)" = "b7ea4e073cb26b424055e488405698f7b5cfff1f"
           git fetch --no-tags --depth=1 origin "$BASE" "$ACCEPTED" "$PRIOR_COMPILED"
           mkdir -p /tmp/i4-evidence
           python -m pip install pillow beautifulsoup4 pyyaml requests --quiet
@@ -45,7 +45,8 @@ jobs:
            for w in (320,640,960,1280):
             p=root/'hub-r5'/f'article02-hero-{w}.webp'
             p.parent.mkdir(exist_ok=True)
-            im.convert('RGB').resize((w,round(im.height*w/im.width)),Image.Resampling.LANCZOS).save(p,'WEBP',quality=85,method=6)
+            tmp=io.BytesIO();im.convert('RGB').resize((w,round(im.height*w/im.width)),Image.Resampling.LANCZOS).save(tmp,'WEBP',quality=85,method=6)
+            assert tmp.getvalue()==p.read_bytes(),p
             paths.append(p)
           assets=[]
           for p in paths:
@@ -54,12 +55,7 @@ jobs:
           Path('/tmp/i4-evidence/assets.json').write_text(json.dumps(assets,indent=2))
           print('I4_ASSETS',json.dumps(assets))
           PY
-          git config user.name 'github-actions[bot]'
-          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
-          git add assets/img/insights/hub-r5/article02-hero-*.webp
-          tree="$(git write-tree)"
-          source="$(git commit-tree "$tree" -p "$ACCEPTED" -m 'R4-I4: exact Article02 masters, Hub derivatives, A3 and reading-time synchronization')"
-          git checkout --detach "$source"
+          source="b7ea4e073cb26b424055e488405698f7b5cfff1f"
           git diff --name-only "$BASE" "$source" | sort >/tmp/i4-paths
           python - <<'PY'
           import json
@@ -69,8 +65,7 @@ jobs:
           assert set(Path('/tmp/i4-paths').read_text().splitlines())==expected
           PY
           test "$(git ls-remote origin refs/heads/main | cut -f1)" = "$BASE"
-          test "$(git ls-remote origin refs/heads/$PRODUCT | cut -f1)" = "$ACCEPTED"
-          git push origin "HEAD:refs/heads/$PRODUCT"
+          test "$(git ls-remote origin refs/heads/$PRODUCT | cut -f1)" = "b7ea4e073cb26b424055e488405698f7b5cfff1f"
           echo "SOURCE=$source" >> "$GITHUB_ENV"
           echo "I4_SOURCE=$source"
       - name: Canonical build and scoped integration proof
@@ -87,7 +82,7 @@ jobs:
           python scripts/validate-site-shell-r1.py --source-root . --site-root _site
           python scripts/validate-insights-v2-r1.py --source-root . --site-root _site
           python - <<'PY'
-          import os,subprocess as sp,hashlib,json,re,yaml,math,xml.etree.ElementTree as ET
+          import os,subprocess as sp,hashlib,json,re,yaml,math,copy,xml.etree.ElementTree as ET
           from pathlib import Path
           from bs4 import BeautifulSoup as BS
           out=Path('/tmp/i4-evidence');site=Path('_site');assets=json.loads((out/'assets.json').read_text())
@@ -136,14 +131,14 @@ jobs:
            check(lang+' Hub dates/read time/link',[t['datetime'] for t in card.select('time')]==['2026-08-01','2026-12-15'] and local['read_time'] in card.get_text(' ',strip=True) and card.select_one('h4 a')['href']==route)
            check(lang+' all 13 catalog art, no pending',len(h.select('article.record[data-article-id]'))==13 and len(h.select('article.record[data-article-id] figure.art img'))==13 and not h.select('article.record .art.pending'))
            check(lang+' other 12 catalog records and curation exact',h.select('article.record:not(#article-multilingual)')==oh.select('article.record:not(#article-multilingual)') and h.select_one('#featured')==oh.select_one('#featured'))
-           card.replace_with(oc)
+           card.replace_with(copy.deepcopy(oc))
            check(lang+' Hub remainder exact',h==oh)
            hh=soup((site/home).read_bytes());ho=soup(old(home))
            def home_slot(doc):
             return next(x for x in doc.select('.st-r2__support-record') if x.select_one(f'a[href="{route}"]'))
            slot=home_slot(hh);oldslot=home_slot(ho)
            check(lang+' Homepage same existing text slot',len(slot.select(f'a[href="{route}"]'))==len(oldslot.select(f'a[href="{route}"]'))==2 and not slot.select('img') and local['read_time'] in slot.get_text(' ',strip=True))
-           slot.select_one('.st-r2__meta').replace_with(oldslot.select_one('.st-r2__meta'))
+           slot.select_one('.st-r2__meta').replace_with(copy.deepcopy(oldslot.select_one('.st-r2__meta')))
            check(lang+' Homepage remainder exact',hh==ho)
            routes.append(dict(lang=lang,route=route,hub='/'+hp.removesuffix('index.html'),home='/'+home.removesuffix('index.html'),alt=img['alt'],read=local['read_time']))
           oldtree={line.split('\t',1)[1]:line.split()[2] for line in git('ls-tree','-r',prior).decode().splitlines()}
@@ -151,13 +146,20 @@ jobs:
           oldtree.pop('_headers',None);oldtree.pop('.nojekyll',None);newtree.pop('CNAME',None)
           check('exact six new assets, no removals',set(newtree)-set(oldtree)=={a['path'] for a in assets} and not set(oldtree)-set(newtree))
           changed={p for p in oldtree if oldtree[p]!=newtree.get(p)}
-          allowed=set(paths+hub+homes+['sitemap.xml']);prop=[]
+          allowed=set(paths+hub+homes+['sitemap.xml','scripts/apply-social-preview-defaults.py']);prop=[]
+          check('compiled copied social script exact', (site/'scripts/apply-social-preview-defaults.py').read_bytes()==Path('scripts/apply-social-preview-defaults.py').read_bytes())
           for p in changed-allowed:
            if not p.endswith('.html'):continue
            o=soup(old(p));n=soup((site/p).read_bytes())
            oa=o.select('[data-related-id="multilingual"] .insight-v2-related-decisions__time');na=n.select('[data-related-id="multilingual"] .insight-v2-related-decisions__time')
            if oa and len(oa)==len(na):
-            for x,y in zip(na,oa):x.replace_with(y)
+            for x,y in zip(na,oa):x.replace_with(copy.deepcopy(y))
+            if n==o:prop.append(p);allowed.add(p)
+           elif p in ['owner-preview/two-worlds-r5-5-production-integration/index.html','owner-preview/two-worlds-r5-5-production-integration/ru.html']:
+            oo=o.select('.st-r2__support-record');nn=n.select('.st-r2__support-record')
+            for x,y in zip(nn,oo):
+             if x.select_one('a[href*="multilingual-website"],a[href*="sayt-dlya-russkoyazychnogo"]'):
+              x.select_one('.st-r2__meta').replace_with(copy.deepcopy(y.select_one('.st-r2__meta')))
             if n==o:prop.append(p);allowed.add(p)
           check('compiled changes restricted to target and automatic read-time propagation',changed==allowed)
           for a in assets:

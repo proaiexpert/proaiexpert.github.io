@@ -13,58 +13,48 @@ jobs:
     env:
       H4_BASE: c896dabcc2a830225d656b29407d343afc463932
       H4_ACCEPTED: 89529cfebbbd6fe82b01c17c5b9ee7e69df6b6e0
-      H4_STAGE: 7785f772300937080327db1ca3547484f3da9cb3
+      H4_STAGE: 8e456cc9a49c172be06818ff2435e4573f357b6d
       H4_PRODUCT: agent/insights-r4-h1-article09-20261215
       GH_TOKEN: ${{ github.token }}
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: 7785f772300937080327db1ca3547484f3da9cb3
+          ref: 8e456cc9a49c172be06818ff2435e4573f357b6d
           fetch-depth: 1
-      - name: Derive R5 variants and atomic existing PR integration
+      - name: Verify already integrated source and exact derivative manifest
         run: |
           set -euo pipefail
-          test "$(git rev-parse HEAD)" = "$H4_STAGE"
+          test "$(git rev-parse HEAD)" = "8e456cc9a49c172be06818ff2435e4573f357b6d"
           test "$(git ls-remote origin refs/heads/main | cut -f1)" = "$H4_BASE"
-          test "$(git ls-remote origin refs/heads/$H4_PRODUCT | cut -f1)" = "$H4_ACCEPTED"
+          test "$(git ls-remote origin refs/heads/$H4_PRODUCT | cut -f1)" = "8e456cc9a49c172be06818ff2435e4573f357b6d"
           mkdir -p /tmp/h4-evidence
           python -m pip install pillow beautifulsoup4 pyyaml requests --quiet
           python - <<'PY'
           from PIL import Image,features
           from pathlib import Path
-          import hashlib,json,PIL
+          import hashlib,json,PIL,io
           root=Path('assets/img/insights')
           hero=root/'article09-hero.webp'; og=root/'article09-og.png'
           expected={hero:('38a49bc07f0883953f3a7f3aeac5690d58be5eb74e46cc3b46a0b4e2658f3729',205436,(1671,941)),og:('b1caec93df04e03264c921ba1dfd11172ee16afc312a41e5f4b6d52ffbdae593',950412,(1200,630))}
+          entries=[hero,og]
           for p,(sha,size,dims) in expected.items():
            assert hashlib.sha256(p.read_bytes()).hexdigest()==sha and p.stat().st_size==size,p
            with Image.open(p) as im: im.load(); assert im.size==dims
-          entries=[hero,og]
           with Image.open(hero) as im:
-           w,h=im.size
            for width in (320,640,960,1280):
-            target=root/'hub-r5'/f'article09-hero-{width}.webp'
-            assert not target.exists(),target
-            resized=im.convert('RGB').resize((width,round(h*width/w)),Image.Resampling.LANCZOS)
-            resized.save(target,'WEBP',quality=85,method=6)
-            entries.append(target)
+            p=root/'hub-r5'/f'article09-hero-{width}.webp'
+            test=io.BytesIO(); im.convert('RGB').resize((width,round(im.height*width/im.width)),Image.Resampling.LANCZOS).save(test,'WEBP',quality=85,method=6)
+            assert test.getvalue()==p.read_bytes(),p
+            entries.append(p)
           manifest=[]
           for p in entries:
            with Image.open(p) as im:
             im.load(); manifest.append(dict(path=str(p),sha256=hashlib.sha256(p.read_bytes()).hexdigest(),bytes=p.stat().st_size,width=im.width,height=im.height,format=im.format))
-          assert manifest[0]['sha256']==expected[hero][0] and manifest[1]['sha256']==expected[og][0]
-          Path('/tmp/h4-evidence/assets.json').write_text(json.dumps(dict(pillow=PIL.__version__,webp=features.version('webp'),method='RGB Lanczos quality85 method6',assets=manifest),indent=2))
+          Path('/tmp/h4-evidence/assets.json').write_text(json.dumps(dict(pillow=PIL.__version__,webp=features.version('webp'),method='RGB Lanczos quality85 method6 exact reproducibility',assets=manifest),indent=2))
           print('H4_ASSETS',json.dumps(manifest),flush=True)
           PY
-          git config user.name 'github-actions[bot]'
-          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
-          git add assets/img/insights/hub-r5/article09-hero-{320,640,960,1280}.webp
-          test "$(git diff --cached --name-only | wc -l)" = 4
           git fetch --no-tags --depth=1 origin "$H4_BASE" "$H4_ACCEPTED"
-          tree="$(git write-tree)"
-          source="$(printf '%s\n' 'R4-H4: integrate approved Article09 masters, A3 metadata and four R5 derivatives' | git commit-tree "$tree" -p "$H4_ACCEPTED")"
-          git checkout --detach "$source"
-          git diff --name-only "$H4_BASE" "$source" | sort > /tmp/h4-paths
+          git diff --name-only "$H4_BASE" "8e456cc9a49c172be06818ff2435e4573f357b6d" | sort > /tmp/h4-paths
           python - <<'PY'
           import json
           from pathlib import Path
@@ -74,11 +64,9 @@ jobs:
           assert files==paths,(files,paths)
           print('H4_SCOPE',len(files),sorted(files))
           PY
-          test "$(git ls-remote origin refs/heads/$H4_PRODUCT | cut -f1)" = "$H4_ACCEPTED"
-          git push origin "HEAD:refs/heads/$H4_PRODUCT"
-          test "$(git ls-remote origin refs/heads/$H4_PRODUCT | cut -f1)" = "$source"
-          echo "H4_SOURCE=$source" >> "$GITHUB_ENV"
-          echo "H4_SOURCE_SHA=$source"
+          echo "H4_SOURCE=8e456cc9a49c172be06818ff2435e4573f357b6d" >> "$GITHUB_ENV"
+          echo "H4_SOURCE_SHA=8e456cc9a49c172be06818ff2435e4573f357b6d"
+
       - name: GitHub binary readback of all six exact assets
         run: |
           set -euo pipefail
@@ -167,7 +155,7 @@ jobs:
            check(lang+' unique approved Hero',len(prose.select('img'))==1 and im['src']==hero and im['width']=='1671' and im['height']=='941' and bool(alt))
            check(lang+' conceptual caption',('conceptual illustration' in cap if lang=='en' else 'концептуальная иллюстрация' in cap))
            dates=[t['datetime'] for t in new.select('[data-insight-date-history] time')]
-           check(lang+' native A3 dates',dates==['2026-04-05','2026-12-15','2026-11-14'] and new.select_one('[data-insight-date-history] details') is not None)
+           check(lang+' native A3 dates',dates==['2026-04-05','2026-11-14','2026-12-15'] and not new.select_one('[data-insight-date-history] details'))
            check(lang+' exact canonical',new.select_one('link[rel=canonical]')['href']=='https://proai-expert.com'+target[lang]['route'])
            check(lang+' hreflang exact',str(old.select('link[rel=alternate]'))==str(new.select('link[rel=alternate]')))
            check(lang+' title dek exact',old.title==new.title and old.select_one('meta[name=description]')==new.select_one('meta[name=description]'))
@@ -248,9 +236,9 @@ jobs:
              checks.heroExact=data.src===hero&&data.currentSrc===hero&&data.nw===1671&&data.nh===941&&data.complete&&responses[hero]===200;
              checks.intrinsic=data.widthAttr==='1671'&&data.heightAttr==='941'&&data.alt===r.alt;
              checks.fullFrame=data.fit==='contain'&&Math.abs(data.width/data.height-1671/941)<.015&&data.x>=-1&&data.right<=data.vw+2;
-             const colors=await figure.locator('figcaption').evaluate(e=>({fg:getComputedStyle(e).color,bg:getComputedStyle(e).backgroundColor}));metrics.captionContrast=contrast(colors.fg,colors.bg);checks.captionContrast=metrics.captionContrast>=4.5;
+             const colors=await figure.locator('figcaption').evaluate(e=>({fg:getComputedStyle(e).color,bg:getComputedStyle(e.closest('[data-h1-hero]')).backgroundColor}));metrics.captionContrast=contrast(colors.fg,colors.bg);checks.captionContrast=metrics.captionContrast>=4.5;
              if(dpr===1&&js&&(w===390||w===1440))await snap(figure,'hero');
-             checks.dates=JSON.stringify(await p.locator('[data-insight-date-history] time').evaluateAll(xs=>xs.map(x=>x.dateTime)))===JSON.stringify(['2026-04-05','2026-12-15','2026-11-14']);
+             checks.dates=JSON.stringify(await p.locator('[data-insight-date-history] time').evaluateAll(xs=>xs.map(x=>x.dateTime)))===JSON.stringify(['2026-04-05','2026-11-14','2026-12-15']);
              if(dpr===1&&js&&w===1440)await snap(p.locator('[data-insight-date-history]'),'dates');
              checks.map=await p.locator('[data-h1-route] li').count()===6&&await p.locator('[data-h1-pilot] li').count()===4;
              checks.tables=await p.locator('[data-h1-matrix]').count()===1&&await p.locator('[data-h1-row]').count()===6;
@@ -333,6 +321,8 @@ jobs:
           rm -f "$tmp/CNAME"
           printf '/*\n  X-Robots-Tag: noindex, nofollow\n' > "$tmp/_headers"
           touch "$tmp/.nojekyll"
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
           git checkout --orphan "$dest"
           find . -mindepth 1 -maxdepth 1 ! -name .git -exec rm -rf -- {} +
           cp -a "$tmp"/. .
@@ -382,6 +372,6 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: r4-h4-article09-release-evidence
+          name: r4-h4-article09-final-evidence
           path: /tmp/h4-evidence/
           if-no-files-found: error

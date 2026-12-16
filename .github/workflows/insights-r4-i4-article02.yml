@@ -1,0 +1,244 @@
+name: R4-I4 Article02 final integration
+on:
+  push:
+    branches: [qa/insights-r4-i4-article02-20261215]
+    paths: [.github/workflows/insights-r4-i4-article02.yml]
+permissions:
+  contents: write
+  checks: read
+jobs:
+  integration:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    env:
+      BASE: 9e81a13d283fbd004e096eb8e3500ba95a9672bf
+      ACCEPTED: 9026dcd47cd0459b32bbc9a44de305481b2c3b4c
+      STAGE: 6a99f04952ba031c244b6d48172a83c242784a1f
+      PRIOR_COMPILED: ef8577dfd5f85dfffe7dc9abf8a61d9d5327b0e3
+      PRODUCT: agent/insights-r4-i1-article02-20261215
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 6a99f04952ba031c244b6d48172a83c242784a1f
+          fetch-depth: 1
+      - name: Exact masters, derivatives and atomic final source
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$STAGE"
+          test "$(git ls-remote origin refs/heads/main | cut -f1)" = "$BASE"
+          test "$(git ls-remote origin refs/heads/$PRODUCT | cut -f1)" = "$ACCEPTED"
+          git fetch --no-tags --depth=1 origin "$BASE" "$ACCEPTED" "$PRIOR_COMPILED"
+          mkdir -p /tmp/i4-evidence
+          python -m pip install pillow beautifulsoup4 pyyaml requests --quiet
+          python - <<'PY'
+          from PIL import Image,features
+          from pathlib import Path
+          import hashlib,json,PIL,io
+          root=Path('assets/img/insights')
+          hero=root/'article02-hero.webp';og=root/'article02-og.png'
+          for p,h,n,size in [(hero,'fce9a5e2100fa73ce6fb4c7faabc7b4eeaa65115e950fe9633d29289f106b825',412580,(1671,941)),(og,'40642f1760488cde3e8d0278d54d499a42bf0d175fc5998e0bb5c721e8ec631a',1254350,(1200,630))]:
+           assert len(p.read_bytes())==n and hashlib.sha256(p.read_bytes()).hexdigest()==h
+           with Image.open(p) as im: im.load();assert im.size==size
+          paths=[hero,og]
+          with Image.open(hero) as im:
+           for w in (320,640,960,1280):
+            p=root/'hub-r5'/f'article02-hero-{w}.webp'
+            p.parent.mkdir(exist_ok=True)
+            im.convert('RGB').resize((w,round(im.height*w/im.width)),Image.Resampling.LANCZOS).save(p,'WEBP',quality=85,method=6)
+            paths.append(p)
+          assets=[]
+          for p in paths:
+           with Image.open(p) as im:
+            im.load();assets.append(dict(path=str(p),bytes=p.stat().st_size,sha256=hashlib.sha256(p.read_bytes()).hexdigest(),width=im.width,height=im.height))
+          Path('/tmp/i4-evidence/assets.json').write_text(json.dumps(assets,indent=2))
+          print('I4_ASSETS',json.dumps(assets))
+          PY
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add assets/img/insights/hub-r5/article02-hero-*.webp
+          tree="$(git write-tree)"
+          source="$(git commit-tree "$tree" -p "$ACCEPTED" -m 'R4-I4: exact Article02 masters, Hub derivatives, A3 and reading-time synchronization')"
+          git checkout --detach "$source"
+          git diff --name-only "$BASE" "$source" | sort >/tmp/i4-paths
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          expected={'insights/does-your-service-business-need-a-multilingual-website/index.html','ru/insights/sayt-dlya-russkoyazychnogo-biznesa-v-ssha/index.html','_data/insights.yml','scripts/apply-social-preview-defaults.py','sitemap.xml'}
+          expected.update(a['path'] for a in json.loads(Path('/tmp/i4-evidence/assets.json').read_text()))
+          assert set(Path('/tmp/i4-paths').read_text().splitlines())==expected
+          PY
+          test "$(git ls-remote origin refs/heads/main | cut -f1)" = "$BASE"
+          test "$(git ls-remote origin refs/heads/$PRODUCT | cut -f1)" = "$ACCEPTED"
+          git push origin "HEAD:refs/heads/$PRODUCT"
+          echo "SOURCE=$source" >> "$GITHUB_ENV"
+          echo "I4_SOURCE=$source"
+      - name: Canonical build and scoped integration proof
+        run: |
+          set -euo pipefail
+          export GEM_HOME="$(ruby -e 'puts Gem.user_dir')"; export PATH="$GEM_HOME/bin:$PATH"
+          gem install --user-install jekyll -v 4.3.4 --no-document
+          gem install --user-install webrick --no-document
+          python scripts/apply-social-preview-defaults.py --mode source --root .
+          jekyll build --source . --destination _site
+          python scripts/apply-social-preview-defaults.py --mode site --root _site
+          python scripts/apply-social-preview-defaults.py --mode check --root _site
+          node scripts/verify-proai-cube-integrity-r2.mjs
+          python scripts/validate-site-shell-r1.py --source-root . --site-root _site
+          python scripts/validate-insights-v2-r1.py --source-root . --site-root _site
+          python - <<'PY'
+          import os,subprocess as sp,hashlib,json,re,yaml,math,xml.etree.ElementTree as ET
+          from pathlib import Path
+          from bs4 import BeautifulSoup as BS
+          out=Path('/tmp/i4-evidence');site=Path('_site');assets=json.loads((out/'assets.json').read_text())
+          paths=['insights/does-your-service-business-need-a-multilingual-website/index.html','ru/insights/sayt-dlya-russkoyazychnogo-biznesa-v-ssha/index.html']
+          hub=['insights/index.html','ru/insights/index.html'];homes=['index.html','ru/index.html']
+          prior=os.environ['PRIOR_COMPILED'];accepted=os.environ['ACCEPTED'];source=os.environ['SOURCE']
+          def git(*args):return sp.check_output(['git',*args])
+          def old(path):return git('show',prior+':'+path)
+          def soup(b):return BS(b,'html.parser')
+          def check(x,ok):
+           checks.append(dict(name=x,passed=bool(ok)))
+           if not ok:print('FAIL',x,flush=True)
+          checks=[];routes=[]
+          reg=yaml.safe_load(Path('_data/insights.yml').read_text())
+          before=yaml.safe_load(git('show',accepted+':_data/insights.yml'))
+          rec=next(x for x in reg if x['id']=='multilingual')
+          orig=next(x for x in before if x['id']=='multilingual')
+          check('collection 13 distinct artworks, 26 routes',len(reg)==13 and len({x['artwork']['hero'] for x in reg})==13 and len({x[l]['route'] for x in reg for l in ['en','ru']})==26)
+          check('other twelve records exact',[x for x in before if x['id']!='multilingual']==[x for x in reg if x['id']!='multilingual'])
+          check('author/ranks/relations exact',all(rec[k]==orig[k] for k in ['author_ref','publication_index','featured_rank','homepage_rank','related_ids','domain_key']))
+          sm=ET.parse('sitemap.xml').getroot();ns={'s':'http://www.sitemaps.org/schemas/sitemap/0.9'}
+          dates={u.findtext('s:loc',namespaces=ns):u.findtext('s:lastmod',namespaces=ns) for u in sm.findall('s:url',ns)}
+          for lang,path,hp,home in zip(['en','ru'],paths,hub,homes):
+           route=rec[lang]['route'];local=rec[lang]
+           prev=git('show',accepted+':'+path).decode();now=git('show',source+':'+path).decode()
+           restored=re.sub(r'/\* I4: approved full-frame artwork, Article02 only\. \*/[\s\S]*?(?=</style>)','',now)
+           restored=re.sub(r'<figure class="i02-hero" data-i02-hero>[\s\S]*?</figure>\n\n','',restored)
+           check(lang+' exact accepted I1 body/frontmatter',restored==prev)
+           new=soup((site/path).read_bytes());origpage=soup(old(path));fig=new.select_one('[data-i02-hero]');img=fig.img
+           check(lang+' hero first and full original',new.select_one('.i02').find(recursive=False)==fig and fig.find_next_sibling().has_attr('data-insights-v2-lead') and img['src']==rec['artwork']['hero'] and (img['width'],img['height'])==('1671','941'))
+           check(lang+' original author, signal, CTA and links',all(new.select_one(sel)==origpage.select_one(sel) for sel in ['.insight-v2-author','[data-insight-v2-signal]','[data-related-decisions]','.insight-v2-article-cta']))
+           check(lang+' 11/15 numbered anchors',len(new.select('.i02 h2[id^="section-"]'))==(11 if lang=='en' else 15))
+           check(lang+' canonical and alternates preserved',new.select('link[rel=canonical],link[rel=alternate]')==origpage.select('link[rel=canonical],link[rel=alternate]'))
+           check(lang+' title and description preserved',new.title==origpage.title and new.select_one('meta[name=description]')==origpage.select_one('meta[name=description]'))
+           check(lang+' visible A3 dates',[t['datetime'] for t in new.select('[data-insight-date-history] time')]==['2026-08-01','2026-12-15'])
+           check(lang+' read time label',new.select_one('.insight-date__read').get_text(strip=True)==local['read_time'])
+           check(lang+' date registry+sitemap',local['date_published']=='2026-08-01' and local['date_modified']=='2026-12-15' and dates['https://proai-expert.com'+route]=='2026-12-15')
+           data=next(x for x in json.loads(new.select_one('script[type="application/ld+json"]').string)['@graph'] if x['@type']=='Article')
+           check(lang+' schema date, author, OG',data['datePublished']=='2026-08-01' and data['dateModified']=='2026-12-15' and data['author']['@type']=='Person' and data['image']['url']==local['schema_image'])
+           for name,attr in [('og:image','property'),('twitter:image','name')]:
+            check(lang+' '+name,new.select_one(f'meta[{attr}="{name}"]')['content']==local['schema_image'])
+           check(lang+' localized OG alt',all(new.select_one(s)['content']==img['alt'] for s in ['meta[property="og:image:alt"]','meta[name="twitter:image:alt"]']))
+           h=soup((site/hp).read_bytes());oh=soup(old(hp));card=h.select_one('#article-multilingual');oc=oh.select_one('#article-multilingual')
+           ci=card.select_one('figure.art img')
+           check(lang+' Hub actual cover and localized alt',ci is not None and ci['src']==img['src'] and ci['alt']==img['alt'] and len(ci['srcset'].split(','))==5 and all(str(w)+'w' in ci['srcset'] for w in [320,640,960,1280,1671]))
+           check(lang+' Hub dates/read time/link',[t['datetime'] for t in card.select('time')]==['2026-08-01','2026-12-15'] and local['read_time'] in card.get_text(' ',strip=True) and card.select_one('h4 a')['href']==route)
+           check(lang+' all 13 catalog art, no pending',len(h.select('article.record[data-article-id]'))==13 and len(h.select('article.record[data-article-id] figure.art img'))==13 and not h.select('article.record .art.pending'))
+           check(lang+' other 12 catalog records and curation exact',h.select('article.record:not(#article-multilingual)')==oh.select('article.record:not(#article-multilingual)') and h.select_one('#featured')==oh.select_one('#featured'))
+           card.replace_with(oc)
+           check(lang+' Hub remainder exact',h==oh)
+           hh=soup((site/home).read_bytes());ho=soup(old(home))
+           def home_slot(doc):
+            return next(x for x in doc.select('.st-r2__support-record') if x.select_one(f'a[href="{route}"]'))
+           slot=home_slot(hh);oldslot=home_slot(ho)
+           check(lang+' Homepage same existing text slot',len(slot.select(f'a[href="{route}"]'))==len(oldslot.select(f'a[href="{route}"]'))==2 and not slot.select('img') and local['read_time'] in slot.get_text(' ',strip=True))
+           slot.select_one('.st-r2__meta').replace_with(oldslot.select_one('.st-r2__meta'))
+           check(lang+' Homepage remainder exact',hh==ho)
+           routes.append(dict(lang=lang,route=route,hub='/'+hp.removesuffix('index.html'),home='/'+home.removesuffix('index.html'),alt=img['alt'],read=local['read_time']))
+          oldtree={line.split('\t',1)[1]:line.split()[2] for line in git('ls-tree','-r',prior).decode().splitlines()}
+          newtree={p.relative_to(site).as_posix():git('hash-object',str(p)).decode().strip() for p in site.rglob('*') if p.is_file()}
+          oldtree.pop('_headers',None);oldtree.pop('.nojekyll',None);newtree.pop('CNAME',None)
+          check('exact six new assets, no removals',set(newtree)-set(oldtree)=={a['path'] for a in assets} and not set(oldtree)-set(newtree))
+          changed={p for p in oldtree if oldtree[p]!=newtree.get(p)}
+          allowed=set(paths+hub+homes+['sitemap.xml']);prop=[]
+          for p in changed-allowed:
+           if not p.endswith('.html'):continue
+           o=soup(old(p));n=soup((site/p).read_bytes())
+           oa=o.select('[data-related-id="multilingual"] .insight-v2-related-decisions__time');na=n.select('[data-related-id="multilingual"] .insight-v2-related-decisions__time')
+           if oa and len(oa)==len(na):
+            for x,y in zip(na,oa):x.replace_with(y)
+            if n==o:prop.append(p);allowed.add(p)
+          check('compiled changes restricted to target and automatic read-time propagation',changed==allowed)
+          for a in assets:
+           check(a['path']+' exact compiled bytes',hashlib.sha256((site/a['path']).read_bytes()).hexdigest()==a['sha256'])
+          result=dict(source=source,checks=checks,changed=sorted(changed),related_read_time_propagation=sorted(prop),unchanged=len(oldtree)-len(changed),unchanged_assets=sum(p.startswith('assets/') and p not in changed for p in oldtree))
+          (out/'static.json').write_text(json.dumps(result,indent=2));(out/'routes.json').write_text(json.dumps(routes,ensure_ascii=False))
+          print('I4_STATIC',len(checks),'checks',sum(not x['passed'] for x in checks),'failures',json.dumps({k:v for k,v in result.items() if k!='checks'}))
+          assert all(x['passed'] for x in checks)
+          PY
+          npm install --prefix /tmp/i4pw --no-audit --no-fund --no-save playwright@1.56.1
+          npx --prefix /tmp/i4pw playwright install --with-deps chromium webkit
+      - name: Immutable isolated compiled preview
+        run: |
+          set -euo pipefail
+          dest='agent/insights-r4-i4-article02-compiled-20261215'
+          if git ls-remote --heads origin "refs/heads/$dest" | grep -q .; then exit 1; fi
+          test "$(git rev-parse HEAD)" = "$SOURCE"
+          tmp="$(mktemp -d)";cp -a _site/. "$tmp/"
+          rm -f "$tmp/CNAME"
+          printf '/*\n  X-Robots-Tag: noindex, nofollow\n' > "$tmp/_headers"
+          touch "$tmp/.nojekyll"
+          git checkout --orphan "$dest"
+          find . -mindepth 1 -maxdepth 1 ! -name .git -exec rm -rf -- {} +
+          cp -a "$tmp"/. .
+          git add -A;git commit -m "preview: R4-I4 Article02 compiled from $SOURCE"
+          git push origin "HEAD:refs/heads/$dest"
+          echo "I4_COMPILED_SHA=$(git rev-parse HEAD)"
+      - name: Exact immutable HTTP and real browser checks
+        run: |
+          set -euo pipefail
+          python - <<'PY'
+          import os,subprocess as sp,re,json,time,requests,hashlib,concurrent.futures
+          from pathlib import Path
+          sha=sp.check_output(['git','rev-parse','HEAD'],text=True).strip();out=Path('/tmp/i4-evidence');base=None
+          for _ in range(40):
+           p=sp.run(['gh','api',f'repos/{os.environ["GITHUB_REPOSITORY"]}/commits/{sha}/check-runs'],capture_output=True,text=True)
+           if p.returncode==0:
+            for c in json.loads(p.stdout).get('check_runs',[]):
+             if c['name']=='Cloudflare Pages' and c['conclusion']=='success':
+              m=re.search(r'https://[a-f0-9]{8}\.proaiexpert-github-io\.pages\.dev',(c.get('output') or {}).get('summary') or '')
+              if m:base=m.group()
+           if base:break
+           time.sleep(8)
+          assert base,'immutable deploy missing'
+          routes=json.loads((out/'routes.json').read_text());assets=json.loads((out/'assets.json').read_text())
+          def page(path):
+           res=requests.get(base+path,timeout=40);assert res.status_code==200 and not res.history and 'noindex' in res.headers.get('X-Robots-Tag','').lower() and res.content==Path('.'+path+'index.html').read_bytes(),path
+           return dict(path=path,exact=True,status=200,noindex=True)
+          def asset(a):
+           res=requests.get(base+'/'+a['path'],timeout=40);assert res.status_code==200 and res.content==Path(a['path']).read_bytes() and hashlib.sha256(res.content).hexdigest()==a['sha256']
+           return dict(a,exact=True,status=200)
+          with concurrent.futures.ThreadPoolExecutor(max_workers=6) as ex:
+           pages=list(ex.map(page,[r[k] for r in routes for k in ['route','hub','home']]))
+           files=list(ex.map(asset,assets))
+          (out/'preview.json').write_text(json.dumps(dict(source=os.environ['SOURCE'],compiled=sha,base=base,routes=routes,pages=pages,assets=files),ensure_ascii=False,indent=2))
+          print('I4_PREVIEW',base,sha,'6 exact pages / 6 exact assets')
+          PY
+          cat >/tmp/i4-browser.cjs <<'JS'
+          const {chromium,webkit}=require('/tmp/i4pw/node_modules/playwright'),fs=require('fs');
+          const out='/tmp/i4-evidence',info=require(out+'/preview.json'),results=[];
+          async function one(browser,engine,r,w,h,kind){
+           const ctx=await browser.newContext({viewport:{width:w,height:h},reducedMotion:'reduce'});await ctx.route('**/*',q=>q.request().url().startsWith(info.base+'/')?q.continue():q.abort());const p=await ctx.newPage(),label=[engine,r.lang,w,kind].join('-');const checks={};let detail={};
+           try{
+            const res=await p.goto(info.base+r[kind],{waitUntil:'load',timeout:35000});await p.evaluate(()=>document.fonts.ready);checks.http=res.status()===200;checks.noindex=(res.headers()['x-robots-tag']||'').includes('noindex');checks.overflow=await p.evaluate(()=>document.documentElement.scrollWidth<=document.documentElement.clientWidth+2);
+            const el=kind==='route'?p.locator('[data-i02-hero]'):kind==='hub'?p.locator('#article-multilingual'):p.locator('.st-r2__support-record').filter({has:p.locator('a[href="'+r.route+'"]')});
+            await el.evaluate(e=>window.scrollBy({top:e.getBoundingClientRect().top-100,behavior:'instant'}));
+            if(kind!=='home'){
+             const im=el.locator('img');detail=await im.evaluate(async i=>{await i.decode();const b=i.getBoundingClientRect(),s=getComputedStyle(i);return {src:i.getAttribute('src'),current:i.currentSrc,alt:i.alt,w:i.naturalWidth,h:i.naturalHeight,ratio:b.width/b.height,fit:s.objectFit,inside:b.left>=-1&&b.right<=innerWidth+2}});
+             checks.art=detail.src==='/assets/img/insights/article02-hero.webp'&&detail.alt===r.alt&&detail.w>0&&detail.inside&&detail.fit==='contain';checks.aspect=Math.abs(detail.ratio-1671/941)<.04;
+             if(kind==='route'){checks.master=detail.w===1671&&detail.h===941;checks.order=await el.evaluate(f=>{const l=document.querySelector('[data-insights-v2-lead]'),m=document.querySelector('[data-insight-date-history]');return f.nextElementSibling===l&&f.getBoundingClientRect().bottom<=l.getBoundingClientRect().top+1&&m.getBoundingClientRect().bottom<=f.getBoundingClientRect().top});checks.time=(await p.locator('.insight-date__read').innerText())===r.read}
+             else{checks.card=await el.locator('h4 a').getAttribute('href')===r.route;checks.family=/article02-hero(?:-(?:320|640|960|1280))?\.webp$/.test(detail.current);checks.collection=await p.locator('article.record figure.art img').count()===13}
+            }else{checks.position=await el.count()===1&&await el.locator('img').count()===0&&await el.locator('a[href="'+r.route+'"]').count()===2;checks.time=(await el.locator('.st-r2__meta').innerText()).includes(r.read)}
+            await p.screenshot({path:out+'/'+label+'.png',animations:'disabled'});
+            if(kind==='route'){await p.locator('[data-insights-v2-lead]').evaluate(e=>window.scrollBy({top:e.getBoundingClientRect().top-innerHeight*.65,behavior:'instant'}));await p.screenshot({path:out+'/'+label+'-intro.png',animations:'disabled'})}
+           }catch(e){checks.exception=false;detail.error=String(e)}finally{results.push({label,checks,detail});await ctx.close()}
+          }
+          (async()=>{await Promise.all([['chromium',chromium],['webkit',webkit]].map(async([engine,type])=>{const b=await type.launch();for(const r of info.routes){for(const [w,h] of [[320,740],[390,844],[1440,900]])for(const kind of ['route','hub','home'])await one(b,engine,r,w,h,kind)}await b.close()}));const bad=results.flatMap(r=>Object.entries(r.checks).filter(([k,v])=>!v).map(([k])=>({label:r.label,key:k,detail:r.detail})));fs.writeFileSync(out+'/browser.json',JSON.stringify(results,null,2));console.log('I4_BROWSER',results.length,'scenarios',results.reduce((n,r)=>n+Object.keys(r.checks).length,0),'checks',bad.length,'failures',JSON.stringify(bad));if(bad.length)process.exitCode=1})().catch(e=>{console.error(e);process.exitCode=1});
+          JS
+          node /tmp/i4-browser.cjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: r4-i4-article02-final-evidence
+          path: /tmp/i4-evidence/

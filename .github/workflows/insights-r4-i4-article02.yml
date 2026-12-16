@@ -132,6 +132,11 @@ jobs:
            check(lang+' all 13 catalog art, no pending',len(h.select('article.record[data-article-id]'))==13 and len(h.select('article.record[data-article-id] figure.art img'))==13 and not h.select('article.record .art.pending'))
            check(lang+' other 12 catalog records and curation exact',h.select('article.record:not(#article-multilingual)')==oh.select('article.record:not(#article-multilingual)') and h.select_one('#featured')==oh.select_one('#featured'))
            card.replace_with(copy.deepcopy(oc))
+           expected_recent=sorted([x for x in reg if x[lang]['date_modified']!=x[lang]['date_published']],key=lambda x:(x[lang]['date_modified'],x['id']),reverse=True)[:3]
+           expected=[(x[lang]['route'],x[lang].get('display_title',x[lang]['title']),x[lang]['date_modified']) for x in expected_recent]
+           actual=[(x.a['href'],x.a.get_text(strip=True),x.time['datetime']) for x in h.select('.edition .updates > div')]
+           check(lang+' recently updated chronology exact from registry',actual==expected and any(x[0]==route for x in actual))
+           h.select_one('.edition .updates').replace_with(copy.deepcopy(oh.select_one('.edition .updates')))
            check(lang+' Hub remainder exact',h==oh)
            hh=soup((site/home).read_bytes());ho=soup(old(home))
            def home_slot(doc):

@@ -1,0 +1,2 @@
+/* E4: convenience controls only. No scoring, storage, network or tax assessment. */
+(()=>{const root=document.querySelector('.e4-check-tools');if(!root)return;const controls=root.querySelector('.e4-check-buttons');controls.hidden=false;root.querySelector('[data-e4-reset]').addEventListener('click',()=>{document.querySelectorAll('.e3-checklist input[type=checkbox]').forEach(input=>{input.checked=false})});root.querySelector('[data-e4-print]').addEventListener('click',()=>window.print());})();

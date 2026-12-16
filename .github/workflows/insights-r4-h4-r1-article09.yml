@@ -1,0 +1,163 @@
+name: R4-H4-R1 Hero placement and release package
+on:
+  push:
+    branches: [qa/insights-r4-h4-r1-article09-20261215]
+    paths: [.github/workflows/insights-r4-h4-r1-article09.yml]
+permissions:
+  contents: write
+  checks: read
+jobs:
+  qa:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      R1_SOURCE: eb24f25fbcb4e4aa6369ccbae65a50a88c42694a
+      R1_PRIOR: 8e456cc9a49c172be06818ff2435e4573f357b6d
+      R1_BASE: c896dabcc2a830225d656b29407d343afc463932
+      R1_PRIOR_COMPILED: 79ca850a005413d11c7dc2a87c9fcbea91b63d66
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: eb24f25fbcb4e4aa6369ccbae65a50a88c42694a
+          fetch-depth: 1
+      - name: Exact placement delta, build and release package
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$R1_SOURCE"
+          test "$(git ls-remote origin refs/heads/main | cut -f1)" = "$R1_BASE"
+          test "$(git ls-remote origin refs/heads/agent/insights-r4-h1-article09-20261215 | cut -f1)" = "$R1_SOURCE"
+          git fetch --no-tags --depth=1 origin "$R1_PRIOR" "$R1_BASE" "$R1_PRIOR_COMPILED"
+          mkdir -p /tmp/r1-evidence /tmp/r1-package
+          python -m pip install beautifulsoup4 requests --quiet
+          export GEM_HOME="$(ruby -e 'puts Gem.user_dir')"; export PATH="$GEM_HOME/bin:$PATH"
+          gem install --user-install jekyll -v 4.3.4 --no-document
+          gem install --user-install webrick --no-document
+          python scripts/apply-social-preview-defaults.py --mode source --root .
+          jekyll build --source . --destination _site
+          python scripts/apply-social-preview-defaults.py --mode site --root _site
+          python scripts/apply-social-preview-defaults.py --mode check --root _site
+          python scripts/validate-insights-v2-r1.py --source-root . --site-root _site
+          python - <<'PY'
+          import subprocess as sp,os,re,hashlib,json,zipfile
+          from pathlib import Path
+          from bs4 import BeautifulSoup
+          source=os.environ['R1_SOURCE']; prior=os.environ['R1_PRIOR']; base=os.environ['R1_BASE']; compiled=os.environ['R1_PRIOR_COMPILED']
+          out=Path('/tmp/r1-evidence'); pack=Path('/tmp/r1-package')
+          paths=['insights/process-clarity-comes-before-scalable-automation/index.html','ru/insights/arkhitektura-vkhodyashchego-potoka-poryadok-v-zayavkakh/index.html']
+          def git(*args):return sp.check_output(['git',*args])
+          assert set(git('diff','--name-only',prior,source).decode().splitlines())==set(paths)
+          for path in paths:
+           old=git('show',prior+':'+path).decode(); new=git('show',source+':'+path).decode()
+           pat=r'<figure class="h1-hero" data-h1-hero>[\s\S]*?</figure>\n\n'
+           fig=re.search(pat,old).group()
+           assert new==old.replace(fig,'').replace('<div class="g3">\n','<div class="g3">\n'+fig)
+           assert Path(path).read_text()==new
+          oldtree={line.split('\t',1)[1]:line.split()[2] for line in git('ls-tree','-r',compiled).decode().splitlines()}
+          newtree={p.relative_to('_site').as_posix():git('hash-object',str(p)).decode().strip() for p in Path('_site').rglob('*') if p.is_file()}
+          oldtree.pop('_headers',None);oldtree.pop('.nojekyll',None);newtree.pop('CNAME',None)
+          assert set(oldtree)==set(newtree),(set(oldtree)-set(newtree),set(newtree)-set(oldtree))
+          changed={p for p in oldtree if oldtree[p]!=newtree[p]}
+          assert changed==set(paths),changed
+          routes=[]
+          for lang,path in zip(('en','ru'),paths):
+           old=BeautifulSoup(git('show',compiled+':'+path),'html.parser');new=BeautifulSoup(Path('_site',path).read_bytes(),'html.parser')
+           assert old.head==new.head
+           assert old.select_one('[data-insight-date-history]')==new.select_one('[data-insight-date-history]')
+           assert old.select_one('[data-h1-hero]')==new.select_one('[data-h1-hero]')
+           assert new.select_one('.g3').find(recursive=False).has_attr('data-h1-hero')
+           assert new.select_one('[data-h1-hero]').find_next_sibling().has_attr('data-insights-v2-lead')
+           routes.append(dict(lang=lang,route='/'+path.removesuffix('index.html')))
+          product=git('diff','--name-only',base,source).decode().splitlines()
+          assert len(product)==11
+          manifest=[]
+          for path in product:
+           data=git('show',source+':'+path)
+           manifest.append(dict(path=path,bytes=len(data),sha256=hashlib.sha256(data).hexdigest()))
+          meta=dict(source=source,base=base,prior=prior,prior_compiled=compiled,paths=manifest,scope='11 approved product paths; R1 moves Hero only in two HTML files')
+          instruction=f"""PROAI EXPERT — ARTICLE09 R4-H4-R1 RELEASE
+          Repository: proaiexpert/proaiexpert.github.io
+          Existing Draft PR: https://github.com/proaiexpert/proaiexpert.github.io/pull/245
+          Exact source: {source}
+          Verified main baseline: {base}
+          Package contains all 11 authorized source files, exact bytes and SHA256 manifest.
+          ONLY AFTER explicit Owner release authorization: verify PR head and fresh main, mark existing PR ready and merge exact approved source via normal authorized GitHub flow. No new development, no duplicate PR, no forced push. If head/base changed or conflict exists, STOP and report.
+          Verify production Article09 EN/RU and Insights Hub EN/RU: HTTP200, Hero before introduction, correct approved cover, no preview noindex on production, canonical and dates intact. Confirm actual merged SHA and four live links in PR245/Issue215. Do not publish before owner approval.
+          """
+          (pack/'RELEASE_MANIFEST.json').write_text(json.dumps(meta,ensure_ascii=False,indent=2))
+          (pack/'OPENCODE_RELEASE.txt').write_text(instruction)
+          with zipfile.ZipFile(pack/'R4-H4-R1-ARTICLE09-release.zip','w',zipfile.ZIP_DEFLATED) as z:
+           for row in manifest:z.writestr(row['path'],git('show',source+':'+row['path']))
+           for p in [pack/'RELEASE_MANIFEST.json',pack/'OPENCODE_RELEASE.txt']:z.write(p,p.name)
+          with zipfile.ZipFile(pack/'R4-H4-R1-ARTICLE09-release.zip') as z:
+           assert z.testzip() is None
+           for row in manifest:assert hashlib.sha256(z.read(row['path'])).hexdigest()==row['sha256']
+          (out/'routes.json').write_text(json.dumps(routes))
+          (out/'preservation.json').write_text(json.dumps(dict(source=source,prior=prior,changed=sorted(changed),unchanged_compiled_files=len(oldtree)-2,unchanged_html=sum(p.endswith('.html') for p in oldtree)-2,unchanged_assets=sum(p.startswith('assets/') for p in oldtree),package_sha256=hashlib.sha256((pack/'R4-H4-R1-ARTICLE09-release.zip').read_bytes()).hexdigest()),indent=2))
+          print('R1_SCOPE exact two source and compiled HTML changes; all other compiled files unchanged',len(oldtree)-2)
+          print('R1_PACKAGE', (out/'preservation.json').read_text())
+          PY
+          npm install --prefix /tmp/r1pw --no-audit --no-fund --no-save playwright@1.56.1
+          npx --prefix /tmp/r1pw playwright install --with-deps chromium webkit
+      - name: Publish isolated immutable compiled preview
+        run: |
+          set -euo pipefail
+          dest='agent/insights-r4-h4-r1-article09-compiled-20261215'
+          if git ls-remote --heads origin "refs/heads/$dest" | grep -q .; then echo 'Immutable branch exists; refusing overwrite'; exit 1; fi
+          test "$(git rev-parse HEAD)" = "$R1_SOURCE"
+          tmp="$(mktemp -d)"
+          cp -a _site/. "$tmp/"
+          rm -f "$tmp/CNAME"
+          printf '/*\n  X-Robots-Tag: noindex, nofollow\n' > "$tmp/_headers"
+          touch "$tmp/.nojekyll"
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git checkout --orphan "$dest"
+          find . -mindepth 1 -maxdepth 1 ! -name .git -exec rm -rf -- {} +
+          cp -a "$tmp"/. .
+          git add -A
+          git commit -m "preview: R4-H4-R1 Article09 compiled from $R1_SOURCE"
+          git push origin "HEAD:refs/heads/$dest"
+          echo "R1_COMPILED_SHA=$(git rev-parse HEAD)"
+      - name: Immutable preview and actual Hero positioning
+        run: |
+          set -euo pipefail
+          python - <<'PY'
+          import os,subprocess,re,time,requests,json,hashlib
+          from pathlib import Path
+          sha=subprocess.check_output(['git','rev-parse','HEAD'],text=True).strip();out=Path('/tmp/r1-evidence');base=None
+          for _ in range(40):
+           p=subprocess.run(['gh','api',f'repos/{os.environ["GITHUB_REPOSITORY"]}/commits/{sha}/check-runs'],capture_output=True,text=True)
+           if p.returncode==0:
+            for c in json.loads(p.stdout).get('check_runs',[]):
+             if c['name']=='Cloudflare Pages' and c['conclusion']=='success':
+              m=re.search(r'https://[a-f0-9]{8}\.proaiexpert-github-io\.pages\.dev',(c.get('output') or {}).get('summary') or '')
+              if m:base=m.group()
+           if base:break
+           time.sleep(8)
+          assert base
+          routes=json.loads((out/'routes.json').read_text())
+          for route in [r['route'] for r in routes]+['/insights/','/ru/insights/']:
+           res=requests.get(base+route,timeout=35)
+           assert res.status_code==200 and 'noindex' in res.headers.get('X-Robots-Tag','').lower() and res.content==Path('.'+route+'index.html').read_bytes()
+          (out/'preview.json').write_text(json.dumps(dict(source=os.environ['R1_SOURCE'],compiled=sha,base=base,routes=routes),indent=2))
+          print('R1_PREVIEW',base,sha,'four exact HTTP200 noindex')
+          PY
+          cat >/tmp/r1-browser.cjs <<'JS'
+          const {chromium,webkit}=require('/tmp/r1pw/node_modules/playwright'),fs=require('fs');
+          const out='/tmp/r1-evidence',info=require(out+'/preview.json'),results=[];
+          (async()=>{for(const [engine,type] of [['chromium',chromium],['webkit',webkit]]){const browser=await type.launch();for(const r of info.routes){for(const [w,h] of [[320,740],[390,844],[1440,900]]){const ctx=await browser.newContext({viewport:{width:w,height:h},reducedMotion:'reduce'});await ctx.route('**/*',q=>q.request().url().startsWith(info.base+'/')?q.continue():q.abort());const p=await ctx.newPage();const res=await p.goto(info.base+r.route,{waitUntil:'load',timeout:35000});await p.evaluate(()=>document.fonts.ready);
+          const data=await p.evaluate(async()=>{const figure=document.querySelector('[data-h1-hero]'),img=figure.querySelector('img'),lead=document.querySelector('[data-insights-v2-lead]'),meta=document.querySelector('[data-insight-date-history]'),heading=document.querySelector('h1');await img.decode();const b=img.getBoundingClientRect(),f=figure.getBoundingClientRect(),l=lead.getBoundingClientRect();return {order:!!(heading.compareDocumentPosition(meta)&4)&&!!(meta.compareDocumentPosition(figure)&4)&&figure.nextElementSibling===lead,visual:f.bottom<=l.top+1&&f.top>=meta.getBoundingClientRect().bottom,source:img.getAttribute('src'),nw:img.naturalWidth,nh:img.naturalHeight,fit:getComputedStyle(img).objectFit,ratio:b.width/b.height,inside:b.left>=-1&&b.right<=innerWidth+1,overflow:document.documentElement.scrollWidth>document.documentElement.clientWidth+2,heroTop:f.top,leadTop:l.top}});
+          const pass=res.status()===200&&data.order&&data.visual&&data.source==='/assets/img/insights/article09-hero.webp'&&data.nw===1671&&data.nh===941&&data.fit==='contain'&&Math.abs(data.ratio-1671/941)<.02&&data.inside&&!data.overflow;
+          const label=[engine,r.lang,w].join('-');results.push({label,pass,...data});await p.locator('[data-h1-hero]').evaluate(e=>window.scrollBy({top:e.getBoundingClientRect().top-100,behavior:'instant'}));await p.screenshot({path:out+'/'+label+'-hero.png',animations:'disabled'});await p.locator('[data-insights-v2-lead]').evaluate(e=>window.scrollBy({top:e.getBoundingClientRect().top-innerHeight*.65,behavior:'instant'}));await p.screenshot({path:out+'/'+label+'-hero-intro.png',animations:'disabled'});await ctx.close();}}await browser.close()}fs.writeFileSync(out+'/browser.json',JSON.stringify(results,null,2));console.log('R1_BROWSER',results.length,results.filter(r=>r.pass).length,'PASS',JSON.stringify(results.filter(r=>!r.pass)));if(results.some(r=>!r.pass))process.exitCode=1})().catch(e=>{console.error(e);process.exitCode=1});
+          JS
+          node /tmp/r1-browser.cjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: r4-h4-r1-visual-evidence
+          path: /tmp/r1-evidence/
+      - uses: actions/upload-artifact@v4
+        with:
+          name: r4-h4-r1-release-package
+          path: /tmp/r1-package/

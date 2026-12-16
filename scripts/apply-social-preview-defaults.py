@@ -200,6 +200,15 @@ ARTICLE09_SOCIAL = {
     Path("ru/insights/arkhitektura-vkhodyashchego-potoka-poryadok-v-zayavkakh/index.html"): (ARTICLE09_IMAGE, "Стрелочный измерительный прибор над прямоугольной деталью, которую удерживает янтарный механический стопор перед свободным путём."),
 }
 
+# Article02 exact approved Continuous Thread OG.
+ARTICLE02_IMAGE = "https://proai-expert.com/assets/img/insights/article02-og.png"
+ARTICLE02_PNG = Path("assets/img/insights/article02-og.png")
+ARTICLE02_PNG_SHA256 = "40642f1760488cde3e8d0278d54d499a42bf0d175fc5998e0bb5c721e8ec631a"
+ARTICLE02_SOCIAL = {
+    Path("insights/does-your-service-business-need-a-multilingual-website/index.html"): (ARTICLE02_IMAGE, "An ivory ribbon and a green ribbon travel over stone steps toward a shared copper platform and destination marker."),
+    Path("ru/insights/sayt-dlya-russkoyazychnogo-biznesa-v-ssha/index.html"): (ARTICLE02_IMAGE, "Светлая и зелёная ленты проходят по каменным ступеням к общей медной площадке с указателем назначения."),
+}
+
 ASSETS = {
     "en": {
         "filename": "proai-home-og-en-r1-1.png",
@@ -291,6 +300,7 @@ def validate_assets(root: Path) -> None:
     check_png(root / ARTICLE05_PNG, ARTICLE05_PNG_SHA256)
     check_png(root / ARTICLE01_PNG, ARTICLE01_PNG_SHA256)
     check_png(root / ARTICLE09_PNG, ARTICLE09_PNG_SHA256)
+    check_png(root / ARTICLE02_PNG, ARTICLE02_PNG_SHA256)
 
 
 def is_ru_page(rel: Path, text: str) -> bool:
@@ -313,6 +323,8 @@ def is_ru_page(rel: Path, text: str) -> bool:
 
 def social_values(rel: Path, is_ru: bool) -> tuple[str, str]:
     # Use exact approved per-article routes; all other pages retain global defaults.
+    if rel in ARTICLE02_SOCIAL:
+        return ARTICLE02_SOCIAL[rel]
     if rel in ARTICLE09_SOCIAL:
         return ARTICLE09_SOCIAL[rel]
     if rel in ARTICLE01_SOCIAL:

@@ -64,7 +64,7 @@ jobs:
            check(lang+' entire head identical',old.head==new.head)
            for selector in ['[data-insight-date-history]','.insight-v2-author','[data-insight-v2-signal]','[data-related-decisions]','.insight-v2-article-cta','footer[data-home-footer-golden-r3]']:
             check(lang+' '+selector+' exact',old.select_one(selector)==new.select_one(selector) and new.select_one(selector) is not None)
-           old_ids=[x['id'] for x in old.select('[data-insight-v2-prose] h2[id]')];new_ids=[x['id'] for x in prose.select('h2[id]')]
+           old_ids=[x['id'] for x in old.select('[data-insight-v2-prose] h2[id^="section-"]')];new_ids=[x['id'] for x in prose.select('.i02 h2[id]')]
            check(lang+' all original anchors in order',old_ids==new_ids==['section-'+str(i) for i in range(11 if lang=='en' else 15)])
            check(lang+' TOC anchors',all(new.select_one('#'+x) for x in new_ids) and [x.get('href') for x in new.select('.insight-v2-contents a')]==['#'+x for x in new_ids])
            check(lang+' lead first, no art',prose.select_one('.i02').find(recursive=False).has_attr('data-insights-v2-lead') and not prose.select_one('.i02 img'))

@@ -1,0 +1,56 @@
+name: Insights final Hub visual review
+on:
+  push:
+    branches: [qa/insights-r4-i5-production-20261216]
+    paths: [.github/workflows/insights-final-hub-visual.yml]
+permissions:
+  contents: read
+jobs:
+  review:
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    steps:
+      - name: Prepare browser
+        run: |
+          python -m pip install playwright
+          python -m playwright install --with-deps chromium webkit
+      - name: Capture final live library EN and RU
+        run: |
+          mkdir -p hub-evidence
+          python - <<'PY'
+          from playwright.sync_api import sync_playwright
+          import json
+          out='hub-evidence/'
+          report=[]
+          with sync_playwright() as p:
+              for engine,w,h in [('chromium',1440,900),('webkit',390,844),('webkit',320,740)]:
+                  browser=getattr(p,engine).launch()
+                  for lang,route in [('en','/insights/'),('ru','/ru/insights/')]:
+                      page=browser.new_page(viewport={'width':w,'height':h},device_scale_factor=1)
+                      response=page.goto('https://proai-expert.com'+route,wait_until='networkidle',timeout=60000)
+                      assert response.status==200
+                      cards=page.locator('[data-article-id]')
+                      assert cards.count()==13,(lang,cards.count())
+                      for card in cards.all():
+                          card.scroll_into_view_if_needed()
+                          image=card.locator('img').first
+                          assert image.count()==1
+                          image.evaluate('(i)=>i.decode()')
+                      page.evaluate('document.fonts.ready')
+                      page.evaluate('window.scrollTo(0,0)')
+                      page.wait_for_timeout(250)
+                      prefix=f'{engine}-{lang}-{w}'
+                      page.screenshot(path=out+prefix+'-full.png',full_page=True,animations='disabled',timeout=60000)
+                      page.screenshot(path=out+prefix+'-top.png',animations='disabled')
+                      metrics=page.evaluate("""() => ({width:innerWidth,documentWidth:document.documentElement.scrollWidth, height:document.documentElement.scrollHeight,cards:[...document.querySelectorAll('[data-article-id]')].map(c=>({id:c.dataset.articleId,src:c.querySelector('img').currentSrc,loaded:c.querySelector('img').naturalWidth>0,alt:c.querySelector('img').alt,rect:[c.getBoundingClientRect().width,c.getBoundingClientRect().height]}))})""")
+                      assert metrics['documentWidth']<=w+1 and all(x['loaded'] for x in metrics['cards']),metrics
+                      report.append({'lang':lang,'engine':engine,'viewport':w,**metrics})
+                      page.close()
+                  browser.close()
+          with open(out+'review.json','w') as f: json.dump(report,f,ensure_ascii=False,indent=2)
+          print('HUB_FINAL_VISUAL',len(report),'scenarios, 13/13 cards per scenario, decoded and no page overflow')
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: insights-final-hub-visual
+          path: hub-evidence/

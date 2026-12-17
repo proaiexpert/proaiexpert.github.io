@@ -36,6 +36,7 @@ async function run(){
     await jump(p,sel,106);await p.waitForTimeout(350);
     assert.equal((await metrics(p)).state,"rest");
     // Actual direct hash entry from a new document, not a synthetic offset.
+    await p.goto("about:blank");
     const rr=await p.goto(base+route+sel,{waitUntil:"domcontentloaded",timeout:60000});assert.equal(rr.status(),200);
     await settle(p);await decode(p);await p.waitForTimeout(1750);
     rec.anchor=await metrics(p);

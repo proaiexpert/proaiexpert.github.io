@@ -1,0 +1,38 @@
+name: Homepage Insights R1 — isolated visual QA
+on:
+  push:
+    branches:
+      - qa/home-insights-r1-browser
+permissions:
+  contents: read
+jobs:
+  visual:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build candidate
+        run: |
+          export GEM_HOME="$(ruby -e 'puts Gem.user_dir')"
+          export PATH="$GEM_HOME/bin:$PATH"
+          gem install --user-install jekyll -v 4.3.4 --no-document
+          gem install --user-install webrick --no-document
+          python3 scripts/apply-social-preview-defaults.py --mode source --root .
+          jekyll build --source . --destination _site
+          python3 scripts/apply-social-preview-defaults.py --mode site --root _site
+          python3 scripts/validate-insights-v2-r1.py --source-root . --site-root _site
+          python3 -m http.server 8123 --directory _site > /tmp/home-insights-server.log 2>&1 &
+      - name: Browser and preview verification
+        run: |
+          mkdir -p /tmp/home-insights-qa
+          cd /tmp/home-insights-qa
+          npm install --no-save --no-package-lock playwright@1.56.1
+          npx playwright install --with-deps chromium webkit
+          cp "$GITHUB_WORKSPACE/scripts/qa/home-insights-r1-review.cjs" .
+          node home-insights-r1-review.cjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: home-insights-r1-browser-evidence
+          path: /tmp/home-insights-qa/evidence
+          if-no-files-found: warn

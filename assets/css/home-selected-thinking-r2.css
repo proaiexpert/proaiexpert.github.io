@@ -1,4 +1,4 @@
-/* Homepage Insights — Editorial Aperture R1.1. Selected Thinking only. */
+/* Homepage Insights — Editorial Aperture R1.3 — Human-first editorial and motion. Selected Thinking only. */
 #selected-thinking-r2,#selected-thinking-r2 *{box-sizing:border-box}
 #selected-thinking-r2{
  --st-bg:#090b0d;--st-ink:#f0f0ef;--st-soft:#c5c9cc;--st-muted:#aab4bc;--st-line:rgba(179,193,205,.24);--st-accent:#a9bdce;
@@ -21,8 +21,8 @@
 #selected-thinking-r2 .st-r2__stage{position:relative;border-top:1px solid var(--st-line)}
 #selected-thinking-r2 .st-r2__stage::before{content:"";position:absolute;top:-1px;left:0;width:clamp(100px,15vw,220px);height:1px;background:linear-gradient(90deg,#c3d4e1,transparent);transform-origin:left}
 #selected-thinking-r2 .st-r2__lead{display:grid;grid-template-columns:minmax(0,1.24fr) minmax(0,.86fr);gap:clamp(26px,4vw,62px);align-items:center;padding:clamp(20px,2.3vw,35px) 0 clamp(27px,3vw,44px)}
-#selected-thinking-r2 .st-r2__cover{position:relative;display:block;min-width:0;margin:0;width:100%;aspect-ratio:16/9;overflow:hidden;background:#151a1f;border:1px solid var(--st-line)}
-#selected-thinking-r2 .st-r2__cover img{display:block;width:100%;height:100%;object-fit:contain;object-position:center;transition:filter .3s ease}
+#selected-thinking-r2 .st-r2__cover{position:relative;display:block;min-width:0;margin:0;width:100%;aspect-ratio:16/9;overflow:hidden;background:#151a1f;border:1px solid var(--st-line);transition:border-color .35s ease}
+#selected-thinking-r2 .st-r2__cover img{display:block;width:100%;height:100%;object-fit:contain;object-position:center;transition:filter .35s ease}
 #selected-thinking-r2 .st-r2__cover::after{content:"";position:absolute;inset:0;pointer-events:none;box-shadow:inset 0 0 0 1px rgba(240,248,255,.045)}
 #selected-thinking-r2 .st-r2__lead-content,#selected-thinking-r2 .st-r2__support-content{min-width:0}
 #selected-thinking-r2 .st-r2__lead-top{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;margin:0 0 15px}
@@ -47,10 +47,12 @@
 #selected-thinking-r2 .st-r2__summary{margin:0;color:var(--st-soft);font-size:15px;line-height:1.55}
 #selected-thinking-r2 .st-r2__support-read{margin-top:7px}
 #selected-thinking-r2 .st-r2__close{display:flex;flex-wrap:wrap;gap:15px 28px;justify-content:space-between;align-items:center;border-top:1px solid var(--st-line);padding:20px 0 0}
-#selected-thinking-r2 .st-r2__close p{margin:0;color:var(--st-muted);font-size:14px;line-height:1.55;max-width:48ch}
+#selected-thinking-r2 .st-r2__close p{margin:0;color:var(--st-soft);font-size:clamp(16px,1.2vw,18px);line-height:1.55;max-width:52ch}
 #selected-thinking-r2 .st-r2__close a{padding:0 16px;color:var(--st-ink);border:1px solid #586b7b;background:#172129}
 @media(hover:hover) and (pointer:fine){
- #selected-thinking-r2 article:hover .st-r2__cover img{filter:brightness(1.06)}
+ #selected-thinking-r2 article:hover .st-r2__cover img{filter:brightness(1.09)}
+ #selected-thinking-r2 article:hover .st-r2__cover{border-color:#8196a8}
+ #selected-thinking-r2 article:hover h3 a{color:#fff}
  #selected-thinking-r2 a:hover span[aria-hidden="true"]{transform:translate(2px,-2px)}
  #selected-thinking-r2 .st-r2__close a:hover{background:#23323f}
 }
@@ -89,12 +91,19 @@
  #selected-thinking-r2 .st-r2__lead-title{font-size:clamp(28px,4.2vw,42px)}
  #selected-thinking-r2 .st-r2__supports{grid-template-columns:repeat(2,minmax(0,1fr))}
 }
-@keyframes st-r1-resolve{from{opacity:.72;transform:translateY(10px)}to{opacity:1;transform:translateY(0)}}
-@keyframes st-r1-axis{from{transform:scaleX(.25)}to{transform:scaleX(1)}}
+/* A record's cover and text resolve only when their own visible area enters the viewport.
+   No pre-hidden elements, no layout animation, no scroll hijacking. */
+@keyframes st-r13-cover{from{opacity:.64;transform:translate3d(0,18px,0)}to{opacity:1;transform:translate3d(0,0,0)}}
+@keyframes st-r13-copy{from{opacity:.78;transform:translate3d(0,13px,0)}to{opacity:1;transform:translate3d(0,0,0)}}
+@keyframes st-r13-axis{from{opacity:.45;transform:scaleX(.28)}to{opacity:1;transform:scaleX(1)}}
 @media(prefers-reduced-motion:no-preference){
- #selected-thinking-r2.st-r31-entered .st-r2__stage::before{animation:st-r1-axis .65s ease-out both}
- #selected-thinking-r2.st-r31-entered .st-r2__lead-content{animation:st-r1-resolve .65s ease-out .08s both}
- #selected-thinking-r2.st-r31-entered .st-r2__support-record{animation:st-r1-resolve .65s ease-out .18s both}
+ #selected-thinking-r2 .st-r2__cover.st-r13-enter{animation:st-r13-cover .82s cubic-bezier(.2,.72,.25,1) both}
+ #selected-thinking-r2 :is(.st-r2__lead-content,.st-r2__support-content).st-r13-enter{animation:st-r13-copy .72s cubic-bezier(.2,.72,.25,1) both}
+ #selected-thinking-r2 .st-r2__stage.st-r13-axis::before{animation:st-r13-axis .74s ease-out both}
+ @media(min-width:801px){
+  #selected-thinking-r2 :is(.st-r2__lead-content,.st-r2__support-content).st-r13-enter{animation-delay:.10s}
+ }
+ #selected-thinking-r2 :is(.st-r2__lead-content,.st-r2__support-content):focus-within{animation:none}
 }
 @media(prefers-reduced-motion:reduce){#selected-thinking-r2 *{animation:none!important;transition:none!important}}
 @media(forced-colors:active){#selected-thinking-r2{background:Canvas;color:CanvasText}#selected-thinking-r2 .st-r2__cover,#selected-thinking-r2 .st-r2__stage,#selected-thinking-r2 .st-r2__supports,#selected-thinking-r2 .st-r2__close,#selected-thinking-r2 .st-r2__support-record{border-color:CanvasText}}

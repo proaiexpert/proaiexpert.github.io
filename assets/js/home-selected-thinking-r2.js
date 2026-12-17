@@ -1,68 +1,62 @@
-/* Selected Thinking R1.3 — viewport-local one-shot reveals.
-   No pre-hidden content. Revalidate a queued entry at paint time. */
+/* R1.4 Signature Editorial Finish — one optical aperture per visible cover.
+   Resting content is never hidden. Native animation promises replace timer-based cleanup. */
 (function(){
  "use strict";
  var sections=document.querySelectorAll("[data-st-r31]");
- if(!sections.length)return;
- var motion=window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)");
+ var reduce=window.matchMedia("(prefers-reduced-motion: reduce)");
+ var canAnimate=!!(window.IntersectionObserver&&Element.prototype.animate);
+ var desktop=window.matchMedia("(min-width: 801px)");
  sections.forEach(function(section){
   var targets=Array.from(section.querySelectorAll(".st-r2__cover,.st-r2__lead-content,.st-r2__support-content"));
-  if((motion && motion.matches)||!("IntersectionObserver" in window)){
-   targets.forEach(function(el){el.dataset.stR13State="rest";});
-   return;
-  }
-  var stage=section.querySelector(".st-r2__stage"),axisPlayed=false,observer;
-  function finish(el){
-   el.dataset.stR13State="rest";
-   el.classList.remove("st-r13-enter");
-  }
+  var stage=section.querySelector(".st-r2__stage"),axis=false,observer,active=new Map();
+  function rest(el){el.classList.remove("st-r14-active");el.dataset.stR14State="rest";}
+  if(reduce.matches||!canAnimate){targets.forEach(rest);return;}
   function visible(el){
    var r=el.getBoundingClientRect(),h=window.innerHeight;
-   var pixels=Math.max(0,Math.min(r.bottom,h-24)-Math.max(r.top,90));
-   return pixels>=Math.min(r.height*.18,60);
+   var pixels=Math.max(0,Math.min(r.bottom,h-38)-Math.max(r.top,90));
+   return r.height>0&&pixels>=Math.min(r.height*.36,105);
   }
-  targets.forEach(function(el){el.dataset.stR13State="pending";});
+  function start(el){
+   var cover=el.classList.contains("st-r2__cover");
+   var surface=cover?el.querySelector("img"):el.querySelector("h3");
+   if(!surface){rest(el);return;}
+   el.dataset.stR14State="reveal";
+   var frames=cover?
+    [{clipPath:"inset(0 14% 0 14%)",transform:"scale(1.045)"},{clipPath:"inset(0 0% 0 0%)",transform:"scale(1)",offset:.82},{clipPath:"inset(0)",transform:"scale(1)"}]:
+    [{transform:"translate3d(0,16px,0)",opacity:.86},{transform:"translate3d(0,0,0)",opacity:1}];
+   var timing={duration:cover?940:700,easing:"cubic-bezier(.2,.75,.2,1)",fill:"none",delay:!cover&&desktop.matches?90:0};
+   var animation=surface.animate(frames,timing);
+   active.set(el,animation);
+   el.classList.add("st-r14-active");
+   if(!axis&&stage){axis=true;stage.classList.add("st-r14-axis");}
+   animation.finished.then(function(){active.delete(el);rest(el);},function(){active.delete(el);rest(el);});
+  }
+  targets.forEach(function(el){el.dataset.stR14State="pending";});
   observer=new IntersectionObserver(function(entries){
    entries.forEach(function(entry){
     var el=entry.target;
-    if(!entry.isIntersecting || entry.intersectionRatio<.18 || el.dataset.stR13State!=="pending")return;
+    if(!entry.isIntersecting||el.dataset.stR14State!=="pending")return;
     if(!visible(el))return;
-    el.dataset.stR13State="queued";
+    el.dataset.stR14State="queued";
     requestAnimationFrame(function(){
-     if(el.dataset.stR13State!=="queued")return;
-     if(motion && motion.matches){observer.unobserve(el);finish(el);return;}
-     if(!visible(el)){el.dataset.stR13State="pending";observer.unobserve(el);observer.observe(el);return;}
+     if(el.dataset.stR14State!=="queued")return;
+     if(reduce.matches){observer.unobserve(el);rest(el);return;}
+     if(!visible(el)){el.dataset.stR14State="pending";observer.unobserve(el);observer.observe(el);return;}
      observer.unobserve(el);
-     var timer,started=false;
-     function cleanup(){
-      clearTimeout(timer);
-      el.removeEventListener("animationstart",start);
-      el.removeEventListener("animationend",end);
-      el.removeEventListener("animationcancel",end);
-     }
-     function matches(e){return e.target===el && /^st-r13-(cover|copy)$/.test(e.animationName);}
-     function start(e){
-      if(!matches(e))return;
-      if(!visible(el)){
-       cleanup();el.dataset.stR13State="pending";el.classList.remove("st-r13-enter");observer.observe(el);return;
-      }
-      started=true;el.dataset.stR13State="reveal";
-      clearTimeout(timer);timer=setTimeout(function(){cleanup();finish(el);},3000);
-      if(!axisPlayed && stage){axisPlayed=true;stage.classList.add("st-r13-axis");}
-     }
-     function end(e){if(!matches(e))return;cleanup();finish(el);}
-     el.addEventListener("animationstart",start);
-     el.addEventListener("animationend",end);
-     el.addEventListener("animationcancel",end);
-     el.classList.add("st-r13-enter");
-     timer=setTimeout(function(){if(!started){cleanup();finish(el);}},4000);
+     start(el);
     });
    });
-  },{rootMargin:"-90px 0px -5% 0px",threshold:[.18]});
+  },{rootMargin:"-90px 0px -38px 0px",threshold:[0,.18,.36,.55,.8]});
   targets.forEach(function(el){observer.observe(el);});
-  if(motion && motion.addEventListener)motion.addEventListener("change",function(e){
-   if(!e.matches)return;
-   observer.disconnect();targets.forEach(finish);
+  section.addEventListener("focusin",function(event){
+   var el=event.target.closest(".st-r2__lead-content,.st-r2__support-content");
+   if(!el)return;
+   observer.unobserve(el);if(active.has(el))active.get(el).cancel();rest(el);
+  });
+  if(reduce.addEventListener)reduce.addEventListener("change",function(event){
+   if(!event.matches)return;
+   observer.disconnect();active.forEach(function(a){a.cancel();});targets.forEach(rest);
+   if(stage)stage.classList.remove("st-r14-axis");
   });
  });
 })();

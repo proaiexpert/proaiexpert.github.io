@@ -1,0 +1,26 @@
+name: Homepage Insights R1.1 — targeted visual gate
+on:
+  push:
+    branches: [qa/home-insights-r11-visual]
+permissions:
+  contents: read
+jobs:
+  visual:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - name: Verify hosted candidate and capture browser screenshots
+        run: |
+          mkdir -p /tmp/home-insights-r11
+          cd /tmp/home-insights-r11
+          npm install --no-save --no-package-lock playwright@1.56.1
+          npx playwright install --with-deps chromium webkit
+          cp "$GITHUB_WORKSPACE/scripts/qa/home-insights-r11-visual.cjs" .
+          node home-insights-r11-visual.cjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: home-insights-r11-clean-screenshots
+          path: /tmp/home-insights-r11/evidence
+          if-no-files-found: error

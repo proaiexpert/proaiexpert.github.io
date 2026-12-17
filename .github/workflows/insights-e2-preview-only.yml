@@ -1,0 +1,69 @@
+name: Insights E2 isolated preview
+on:
+  push:
+    branches: [preview/insights-e2-article08-isolated]
+permissions:
+  contents: read
+jobs:
+  preview:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Build Jekyll
+        run: |
+          gem install --user-install jekyll -v 4.3.4 --no-document
+          gem install --user-install webrick --no-document
+          export PATH="$(ruby -e 'puts Gem.user_dir')/bin:$PATH"
+          jekyll build --source . --destination _site
+      - name: Create review HTML
+        run: |
+          python - <<'PY'
+          from pathlib import Path
+          import re, base64, mimetypes
+          root=Path('_site')
+          out=Path('preview-output')
+          out.mkdir()
+          pages={'en':'insights/ai-agent-or-automation-what-your-business-actually-needs/','ru':'ru/insights/ai-agent-ili-avtomatizatsiya-chto-nuzhno-biznesu/'}
+          domain='https://proai-expert.com'
+          for lang,route in pages.items():
+              s=(root/route/'index.html').read_text()
+              def asset(m):
+                  tag=m.group(0)
+                  a=re.search(r'\b(?:src|href)="(/assets/[^"#?]+)(?:\?[^"]*)?"',tag)
+                  if not a:return tag
+                  p=root/a.group(1).lstrip('/')
+                  if not p.is_file():return tag
+                  if tag.startswith('<link') and 'stylesheet' in tag:
+                      css=p.read_text()
+                      def cssurl(x):
+                          url=x.group(2)
+                          if url.startswith(('data:','http:','https:','#','//')): return x.group(0)
+                          q=(root/url.lstrip('/')) if url.startswith('/') else (p.parent/url)
+                          if q.is_file():
+                              return 'url("data:'+str(mimetypes.guess_type(q.name)[0] or 'application/octet-stream')+';base64,'+base64.b64encode(q.read_bytes()).decode()+'")'
+                          return 'url("'+domain+'/'+str(q.relative_to(root))+'")' if q.is_relative_to(root) else x.group(0)
+                      css=re.sub(r'url\((["\']?)([^)"\']+)\1\)',cssurl,css)
+                      return '<style>'+css+'</style>'
+                  if tag.startswith('<script') and p.suffix=='.js':
+                      return '<script>'+p.read_text().replace('</script','<\\/script')+'</script>'
+                  if tag.startswith('<img') and p.stat().st_size<10000000:
+                      uri='data:'+str(mimetypes.guess_type(p.name)[0] or 'application/octet-stream')+';base64,'+base64.b64encode(p.read_bytes()).decode()
+                      return tag[:a.start()]+ 'src="'+uri+'"'+tag[a.end():]
+                  return tag
+              s=re.sub(r'<link\b[^>]*>|<script\b[^>]*\bsrc="[^"]+"[^>]*>\s*</script>|<img\b[^>]*>',asset,s)
+              for code,r in pages.items():
+                  s=s.replace('href="/'+r+'"','href="article08-'+code+'.html"')
+              s=re.sub(r'(href|src|action)="(/(?!/)[^"]*)"',lambda m:m.group(1)+'="'+domain+m.group(2)+'"',s)
+              s=s.replace('<head>','<head><meta name="robots" content="noindex,nofollow">',1)
+              (out/('article08-'+lang+'.html')).write_text(s)
+              assert 'data-insight-v2-prose' in s and 'g2__ledger' in s and 'data:image/webp;base64,' in s
+          PY
+      - name: Upload full EN/RU web preview files
+        uses: actions/upload-artifact@v4
+        with:
+          name: insights-e2-web-preview
+          path: preview-output/
+          if-no-files-found: error
+          retention-days: 14

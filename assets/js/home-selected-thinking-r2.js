@@ -1,4 +1,4 @@
-/* R1.4 Signature Editorial Finish — one optical aperture per visible cover.
+/* R1.5 Optical Tempo — one optical aperture per visible cover.
    Resting content is never hidden. Native animation promises replace timer-based cleanup. */
 (function(){
  "use strict";
@@ -22,14 +22,25 @@
    if(!surface){rest(el);return;}
    el.dataset.stR14State="reveal";
    var frames=cover?
-    [{clipPath:"inset(0 14% 0 14%)",transform:"scale(1.045)"},{clipPath:"inset(0 0% 0 0%)",transform:"scale(1)",offset:.82},{clipPath:"inset(0)",transform:"scale(1)"}]:
+    [{clipPath:"inset(0 14% 0 14%)",transform:"scale(1.045)"},{clipPath:"inset(0 0% 0 0%)",transform:"scale(1)",offset:.70},{clipPath:"inset(0)",transform:"scale(1)"}]:
     [{transform:"translate3d(0,16px,0)",opacity:.86},{transform:"translate3d(0,0,0)",opacity:1}];
-   var timing={duration:cover?940:700,easing:"cubic-bezier(.2,.75,.2,1)",fill:"none",delay:!cover&&desktop.matches?90:0};
+   var timing={duration:cover?2000:900,easing:"cubic-bezier(.2,.75,.2,1)",fill:"none",delay:!cover&&desktop.matches?90:0};
    var animation=surface.animate(frames,timing);
    active.set(el,animation);
-   el.classList.add("st-r14-active");
+   // The silver edge owns its lifetime; WAAPI completion must never cut it off.
+   if(cover){
+    function lightDone(event){
+     if(event.target!==el||event.animationName!=="st-r14-light")return;
+     el.removeEventListener("animationend",lightDone);
+     el.removeEventListener("animationcancel",lightDone);
+     el.classList.remove("st-r14-active");
+    }
+    el.addEventListener("animationend",lightDone);
+    el.addEventListener("animationcancel",lightDone);
+    el.classList.add("st-r14-active");
+   }
    if(!axis&&stage){axis=true;stage.classList.add("st-r14-axis");}
-   animation.finished.then(function(){active.delete(el);rest(el);},function(){active.delete(el);rest(el);});
+   animation.finished.then(function(){active.delete(el);el.dataset.stR14State="rest";},function(){active.delete(el);rest(el);});
   }
   targets.forEach(function(el){el.dataset.stR14State="pending";});
   observer=new IntersectionObserver(function(entries){

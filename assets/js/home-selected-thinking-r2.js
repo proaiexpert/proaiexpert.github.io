@@ -1,6 +1,5 @@
 /* Selected Thinking R1.3 — viewport-local one-shot reveals.
-   Each cover and its text resolve independently, so mobile copy never animates offscreen.
-   Resting content is visible by default, including without JS or reduced motion. */
+   No pre-hidden content. Revalidate a queued entry at paint time. */
 (function(){
  "use strict";
  var sections=document.querySelectorAll("[data-st-r31]");
@@ -14,28 +13,52 @@
   }
   var stage=section.querySelector(".st-r2__stage"),axisPlayed=false,observer;
   function finish(el){
-   if(el.dataset.stR13State==="rest")return;
-   el.classList.remove("st-r13-enter");
    el.dataset.stR13State="rest";
+   el.classList.remove("st-r13-enter");
+  }
+  function visible(el){
+   var r=el.getBoundingClientRect(),h=window.innerHeight;
+   var pixels=Math.max(0,Math.min(r.bottom,h-24)-Math.max(r.top,90));
+   return pixels>=Math.min(r.height*.18,60);
   }
   targets.forEach(function(el){el.dataset.stR13State="pending";});
   observer=new IntersectionObserver(function(entries){
    entries.forEach(function(entry){
     var el=entry.target;
-    if(!entry.isIntersecting || entry.intersectionRatio<.14 || el.dataset.stR13State!=="pending")return;
-    observer.unobserve(el);
-    if(motion && motion.matches){finish(el);return;}
-    el.dataset.stR13State="reveal";
-    el.classList.add("st-r13-enter");
-    if(!axisPlayed && stage){axisPlayed=true;stage.classList.add("st-r13-axis");}
-    function done(event){
-     if(event.target!==el || !/^st-r13-(cover|copy)$/.test(event.animationName))return;
-     el.removeEventListener("animationend",done);finish(el);
-    }
-    el.addEventListener("animationend",done);
-    window.setTimeout(function(){el.removeEventListener("animationend",done);finish(el);},1100);
+    if(!entry.isIntersecting || entry.intersectionRatio<.18 || el.dataset.stR13State!=="pending")return;
+    if(!visible(el))return;
+    el.dataset.stR13State="queued";
+    requestAnimationFrame(function(){
+     if(el.dataset.stR13State!=="queued")return;
+     if(motion && motion.matches){observer.unobserve(el);finish(el);return;}
+     if(!visible(el)){el.dataset.stR13State="pending";observer.unobserve(el);observer.observe(el);return;}
+     observer.unobserve(el);
+     var timer,started=false;
+     function cleanup(){
+      clearTimeout(timer);
+      el.removeEventListener("animationstart",start);
+      el.removeEventListener("animationend",end);
+      el.removeEventListener("animationcancel",end);
+     }
+     function matches(e){return e.target===el && /^st-r13-(cover|copy)$/.test(e.animationName);}
+     function start(e){
+      if(!matches(e))return;
+      if(!visible(el)){
+       cleanup();el.dataset.stR13State="pending";el.classList.remove("st-r13-enter");observer.observe(el);return;
+      }
+      started=true;el.dataset.stR13State="reveal";
+      clearTimeout(timer);timer=setTimeout(function(){cleanup();finish(el);},3000);
+      if(!axisPlayed && stage){axisPlayed=true;stage.classList.add("st-r13-axis");}
+     }
+     function end(e){if(!matches(e))return;cleanup();finish(el);}
+     el.addEventListener("animationstart",start);
+     el.addEventListener("animationend",end);
+     el.addEventListener("animationcancel",end);
+     el.classList.add("st-r13-enter");
+     timer=setTimeout(function(){if(!started){cleanup();finish(el);}},4000);
+    });
    });
-  },{rootMargin:"-90px 0px -5% 0px",threshold:[.14]});
+  },{rootMargin:"-90px 0px -5% 0px",threshold:[.18]});
   targets.forEach(function(el){observer.observe(el);});
   if(motion && motion.addEventListener)motion.addEventListener("change",function(e){
    if(!e.matches)return;

@@ -1,0 +1,42 @@
+name: Insights R1.5 — optical tempo and portrait evidence
+on:
+  push:
+    branches: [qa/home-insights-r15]
+permissions:
+  contents: read
+jobs:
+  browser:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 9
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {locale: en, width: 390, height: 844}
+          - {locale: ru, width: 390, height: 844}
+          - {locale: en, width: 320, height: 700}
+          - {locale: ru, width: 320, height: 700}
+          - {locale: en, width: 1440, height: 900}
+          - {locale: ru, width: 1440, height: 900}
+          - {locale: ru, width: 844, height: 390}
+          - {locale: en, width: 844, height: 390}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Verify targeted changes and record real scroll
+        env:
+          LOCALE: ${{ matrix.locale }}
+          WIDTH: ${{ matrix.width }}
+          HEIGHT: ${{ matrix.height }}
+        run: |
+          mkdir -p /tmp/r15
+          cd /tmp/r15
+          npm install --no-save --no-package-lock playwright@1.56.1
+          if [ "$WIDTH" = 1440 ]; then npx playwright install --with-deps chromium; else npx playwright install --with-deps webkit; fi
+          cp "$GITHUB_WORKSPACE/scripts/qa/home-insights-r15.cjs" .
+          node home-insights-r15.cjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: r15-${{ matrix.locale }}-${{ matrix.width }}
+          path: /tmp/r15/evidence
+          if-no-files-found: error

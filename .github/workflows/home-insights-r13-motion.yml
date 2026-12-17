@@ -1,0 +1,34 @@
+name: Homepage Insights R1.3 — editorial motion evidence
+on:
+  push:
+    branches: [qa/home-insights-r13-motion]
+permissions:
+  contents: read
+jobs:
+  browser:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        locale: [en, ru]
+        width: [1440, 390, 320]
+    steps:
+      - uses: actions/checkout@v4
+      - name: Capture real hosted browser motion and resting states
+        env:
+          LOCALE: ${{ matrix.locale }}
+          WIDTH: ${{ matrix.width }}
+        run: |
+          mkdir -p /tmp/st-qa
+          cd /tmp/st-qa
+          npm install --no-save --no-package-lock playwright@1.56.1
+          if [ "$WIDTH" = 1440 ]; then npx playwright install --with-deps chromium; else npx playwright install --with-deps webkit; fi
+          cp "$GITHUB_WORKSPACE/scripts/qa/home-insights-r13-motion.cjs" .
+          node home-insights-r13-motion.cjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: r13-${{ matrix.locale }}-${{ matrix.width }}
+          path: /tmp/st-qa/evidence
+          if-no-files-found: error

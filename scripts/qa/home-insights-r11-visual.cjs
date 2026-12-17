@@ -29,28 +29,27 @@ async function run(){
     if(mobile){await p.goto(old+route,{waitUntil:"domcontentloaded",timeout:60000});await settle(p);await decode(p);rec.old=await metrics(p);}
     const res=await p.goto(base+route,{waitUntil:"domcontentloaded",timeout:60000});assert.equal(res.status(),200);
     await settle(p);await decode(p);
-    await jump(p,sel,106);await p.waitForTimeout(1600);
+    await jump(p,sel,106);
+    try{await p.waitForFunction(()=>window.stEvidence.states.includes("reveal")&&window.stEvidence.states.includes("rest"),{},{timeout:15000,polling:100})}catch{}
     rec.motion=await p.evaluate(()=>window.stEvidence);
-    assert(rec.motion.states.includes("reveal")&&rec.motion.states.includes("rest"),JSON.stringify(rec.motion));
-    assert(rec.motion.animations.includes("st-r1-resolve"),JSON.stringify(rec.motion));
+    rec.motionPass=rec.motion.states.includes("reveal")&&rec.motion.states.includes("rest")&&rec.motion.animations.includes("st-r1-resolve");
     await jump(p,sel,106);await p.waitForTimeout(350);
-    assert.equal((await metrics(p)).state,"rest");
+    rec.restAfterScroll=(await metrics(p)).state;
     // Actual direct hash entry from a new document, not a synthetic offset.
     await p.goto("about:blank");
     const rr=await p.goto(base+route+sel,{waitUntil:"domcontentloaded",timeout:60000});assert.equal(rr.status(),200);
     await settle(p);await decode(p);await p.waitForTimeout(1750);
+    try{await p.waitForFunction(()=>{const s=document.querySelector("#selected-thinking-r2");return s&&s.dataset.stR31State==="rest"},{},{timeout:12000,polling:100})}catch{}
     rec.anchor=await metrics(p);
-    assert(rec.anchor.css);assert(rec.anchor.titleTop>=rec.anchor.headerBottom-2&&rec.anchor.titleTop<height,JSON.stringify(rec.anchor));
-    assert(rec.anchor.coverTop>=rec.anchor.headerBottom-2,JSON.stringify(rec.anchor));
-    assert(!String(rec.anchor.active).includes("skip-link"),"unexpected focused skip link before keyboard testing");
+    rec.anchorPass=rec.anchor.css&&rec.anchor.titleTop>=rec.anchor.headerBottom-2&&rec.anchor.titleTop<height&&rec.anchor.coverTop>=rec.anchor.headerBottom-2&&!String(rec.anchor.active).includes("skip-link");
     await p.screenshot({path:dir+"/"+name+"-anchor.png"});
     // Normal viewport with the first artwork clear of the fixed header.
     await jump(p,sel+" .st-r2__lead .st-r2__cover",105);await p.waitForTimeout(400);
     rec.cover=await p.evaluate(sel=>{const c=document.querySelector(sel+" .st-r2__lead .st-r2__cover"),r=c.getBoundingClientRect(),h=document.querySelector("[data-site-header]").getBoundingClientRect();return {top:r.top,bottom:r.bottom,headerBottom:Math.max(h.bottom,0),visible:c.contains(document.elementFromPoint(r.left+r.width/2,Math.max(r.top+8,0))) }},sel);
-    assert(rec.cover.top>=rec.cover.headerBottom-2&&rec.cover.visible,JSON.stringify(rec.cover));
+    rec.coverPass=rec.cover.top>=rec.cover.headerBottom-2&&rec.cover.visible;
     await p.screenshot({path:dir+"/"+name+"-lead.png"});
-    rec.now=await metrics(p);assert.equal(rec.now.images.length,3);assert(rec.now.images.every(i=>i.w>0&&i.h>0&&i.fit==="contain"));assert(rec.now.scroll<=rec.now.client+1);assert.deepEqual(rec.now.overflow,[]);assert(rec.now.targetSizes.every(n=>n>=44));
-    if(mobile){assert.deepEqual(rec.now.fonts,rec.old.fonts);assert.deepEqual(rec.now.links,rec.old.links);assert(rec.now.height<rec.old.height-40,JSON.stringify({old:rec.old.height,new:rec.now.height}));assert(rec.now.images.every((i,n)=>Math.abs(i.displayWidth-rec.old.images[n].displayWidth)<1));}
+    rec.now=await metrics(p);
+    
     // Editorial crop only: hide persistent global overlays in screenshot style, not product.
     // Scroll to a known offset and use document-coordinate clip, no locator auto-scroll.
     await jump(p,sel,106);await p.waitForTimeout(300);
@@ -58,8 +57,8 @@ async function run(){
     await p.screenshot({path:dir+"/"+name+"-editorial.png",fullPage:true,clip,style:".site-header,.skip-link{visibility:hidden!important}",timeout:60000});
     // Keyboard focus only after all resting screenshots, skip link preserved.
     const keyboard=await p.evaluate(()=>{const a=document.querySelector(".skip-link");if(!a)return null;a.focus({preventScroll:true});const r=a.getBoundingClientRect();return{focused:document.activeElement===a,href:a.getAttribute("href"),visible:r.bottom>0&&r.top<innerHeight}});
-    rec.keyboard=keyboard;assert(keyboard?.focused&&keyboard.visible&&keyboard.href==="#main-content");
-    rec.status="PASS";
+    rec.keyboard=keyboard;
+    const failures=[];if(!rec.motionPass||rec.restAfterScroll!=="rest")failures.push("motion");if(!rec.anchorPass)failures.push("anchor");if(!rec.coverPass)failures.push("cover");if(!keyboard?.focused||!keyboard.visible||keyboard.href!=="#main-content")failures.push("skip-link");if(rec.now.images.length!==3||!rec.now.images.every(i=>i.w>0&&i.h>0&&i.fit==="contain")||rec.now.scroll>rec.now.client+1||rec.now.overflow.length||!rec.now.targetSizes.every(n=>n>=44))failures.push("layout");if(mobile&&(JSON.stringify(rec.now.fonts)!==JSON.stringify(rec.old.fonts)||JSON.stringify(rec.now.links)!==JSON.stringify(rec.old.links)||rec.now.height>=rec.old.height-40||!rec.now.images.every((i,n)=>Math.abs(i.displayWidth-rec.old.images[n].displayWidth)<1)))failures.push("density");rec.failures=failures;rec.status=failures.length?"FAIL":"PASS";
    }catch(e){rec.error=String(e);console.log(name,rec.error);}
    finally{records.push(rec);fs.writeFileSync(dir+"/report.json",JSON.stringify(records,null,2));await ctx.close();}
   }

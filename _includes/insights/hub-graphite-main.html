@@ -1,0 +1,53 @@
+<section id="mast" class="mast" aria-labelledby="mast-title">
+  <div class="shell">
+    <div class="mast-info">
+      <p class="tag">PROAI EXPERT / {% if lang == 'ru' %}МАТЕРИАЛЫ{% else %}INSIGHTS{% endif %}</p><p>{{ articles.size }} {% if lang == 'ru' %}материалов · {{ curation.topics.size }} направления{% else %}articles · {{ curation.topics.size }} topics{% endif %}</p>
+    </div>
+    <h1 id="mast-title">{% if lang == 'ru' %}Обоснованные решения для бизнеса.{% else %}Informed business decisions.{% endif %}</h1>
+    <div class="mast-bottom">
+      <p>{% if lang == 'ru' %}Сайты, привлечение клиентов, AI-системы и автоматизация — практические материалы для сервисного бизнеса.{% else %}Practical guidance for service businesses on websites, lead generation, AI systems and automation.{% endif %}</p>
+      <nav class="mast-links" aria-label="{% if lang == 'ru' %}Навигация по библиотеке{% else %}Library navigation{% endif %}"><a href="#topics">{% if lang == 'ru' %}Найти тему{% else %}Find a topic{% endif %}{% include insights/hub-graphite-arrow.html %}</a><a href="#catalog">{% if lang == 'ru' %}Все статьи{% else %}All articles{% endif %}{% include insights/hub-graphite-arrow.html %}</a></nav>
+    </div>
+  </div>
+</section>
+<section id="featured" class="featured" aria-labelledby="feature-title">
+  <div class="shell"><header class="blockhead"><span class="tag">01 / {% if lang == 'ru' %}РЕДАКЦИЯ{% else %}EDITORIAL{% endif %}</span><h2 id="feature-title">{% if lang == 'ru' %}Выбор редакции{% else %}Editor’s selection{% endif %}</h2></header>
+  <div class="feature-grid">
+    {% assign graph_feature_id = curation.featured.first %}{% assign graph_feature_item = articles | where: 'id', graph_feature_id | first %}
+    {% if graph_feature_item %}{% include insights/hub-graphite-card.html row=graph_feature_item role='lead' %}{% endif %}
+    <div class="feature-side">
+      {% for graph_support_id in curation.featured offset:1 %}{% assign graph_support_item = articles | where: 'id', graph_support_id | first %}
+      {% if graph_support_item %}{% include insights/hub-graphite-card.html row=graph_support_item role='support' %}{% endif %}
+      {% endfor %}
+    </div>
+  </div></div>
+</section>
+<section id="topics" class="bridge" data-reveal aria-labelledby="topics-title">
+  <div class="shell"><header class="blockhead"><span class="tag">02 / {% if lang == 'ru' %}ТЕМЫ{% else %}TOPICS{% endif %}</span><h2 id="topics-title">{% if lang == 'ru' %}Найти по теме{% else %}Explore by topic{% endif %}</h2></header>
+    <nav class="topics" aria-label="{% if lang == 'ru' %}Направления{% else %}Topics{% endif %}">
+    {% assign graph_topic_desc = lang | append: '_dek' %}
+    {% for graph_topic in curation.topics %}{% assign graph_topic_items = articles | where: 'domain_key', graph_topic.key %}
+      {% if graph_topic_items.size > 0 %}<a href="#category-{{ graph_topic.key }}"><span class="theme-count" aria-hidden="true">{{ graph_topic_items.size }}</span><span><strong>{{ graph_topic[lang] | escape }}</strong><small>{{ graph_topic[graph_topic_desc] | escape }}</small></span>{% include insights/hub-graphite-arrow.html %}</a>{% endif %}
+    {% endfor %}
+    </nav>
+  </div>
+</section>
+<section id="catalog" class="library" aria-labelledby="catalog-title">
+  <div class="shell"><header class="blockhead"><span class="tag">03 / {% if lang == 'ru' %}КАТАЛОГ{% else %}ARCHIVE{% endif %}</span><h2 id="catalog-title">{% if lang == 'ru' %}Полная библиотека{% else %}Complete library{% endif %}</h2><p>{{ articles.size }} {% if lang == 'ru' %}опубликованных материалов{% else %}published articles{% endif %}</p></header>
+  {% for graph_topic in curation.topics %}{% assign graph_rows = articles | where: 'domain_key', graph_topic.key %}{% if graph_rows.size > 0 %}
+    <section id="category-{{ graph_topic.key }}" class="group" data-reveal aria-labelledby="cat-{{ graph_topic.key }}">
+      <header><span class="tag" aria-hidden="true">0{{ forloop.index }}</span><h3 id="cat-{{ graph_topic.key }}">{{ graph_topic[lang] | escape }}</h3><span class="group-count">{{ graph_rows.size }} {% if lang == 'ru' %}{% assign graph_ones = graph_rows.size | modulo: 10 %}{% assign graph_tens = graph_rows.size | divided_by: 10 | modulo: 10 %}{% if graph_tens == 1 %}материалов{% elsif graph_ones == 1 %}материал{% elsif graph_ones >= 2 and graph_ones <= 4 %}материала{% else %}материалов{% endif %}{% else %}articles{% endif %}</span></header>
+      <div class="records">{% for graph_row in graph_rows %}{% include insights/hub-graphite-card.html row=graph_row role='row' %}{% endfor %}</div>
+    </section>
+  {% endif %}{% endfor %}
+  </div>
+</section>
+<div class="guidance"><div class="shell guidance-grid">
+  {% include insights/hub-r5-paths.html %}
+  <div class="chronology">{% include insights/hub-r5-edition.html %}</div>
+</div></div>
+<section class="closing" aria-labelledby="graphite-closing">
+  <div class="shell"><div><p class="tag">PROAI EXPERT</p><h2 id="graphite-closing">{% if lang == 'ru' %}От разбора к работе{% else %}From reading to doing{% endif %}</h2><p>{% if lang == 'ru' %}Посмотрите, как эти решения работают в реальных проектах.{% else %}See how these ideas work in real projects.{% endif %}</p></div>
+    <div class="closing-links"><a class="case-cta" href="{% if lang == 'ru' %}/ru/case-studies/{% else %}/case-studies/{% endif %}">{% if lang == 'ru' %}Смотреть кейсы{% else %}See case studies{% endif %}{% include insights/hub-graphite-arrow.html diagonal=true %}</a><a class="case-cta" href="{% if lang == 'ru' %}/ru/case-studies/financial-stream/{% else %}/case-studies/financial-stream/{% endif %}">Financial Stream{% include insights/hub-graphite-arrow.html diagonal=true %}</a></div>
+  </div>
+</section>

@@ -1,0 +1,21 @@
+{%- assign gi = include.row -%}{%- assign gc = gi[lang] -%}{%- assign gr = include.role -%}{%- assign gn = gi.publication_index -%}{%- assign gtitle = gc.display_title | default: gc.title -%}
+<article class="entry {{ gr }}" data-article="{% if gn < 10 %}0{% endif %}{{ gn }}"{% if gr == 'row' %} id="article-{{ gi.id }}" data-article-id="{{ gi.id }}"{% endif %}>
+<a class="entry-link" href="{{ gc.route | escape }}" aria-labelledby="{% if gr == 'lead' %}lead-title{% else %}{{ gr }}-{{ gn }}{% endif %}">
+{% if gr == 'lead' %}{% include insights/hub-r5-artwork.html item=gi role='lead' priority=true sizes='(max-width: 360px) calc(100vw - 32px), (max-width: 760px) calc(100vw - 40px), (max-width: 1300px) 56vw, 750px' %}{% elsif gr == 'support' %}{% include insights/hub-r5-artwork.html item=gi role='support' sizes='(max-width: 360px) 30vw, (max-width: 760px) 31vw, 202px' %}{% else %}{% include insights/hub-r5-artwork.html item=gi role='catalog' sizes='(max-width: 360px) 30vw, (max-width: 760px) 31vw, (max-width: 1050px) 18vw, 255px' %}{% endif %}
+<div class="entry-text">
+<div class="entry-label">{% if gr == 'row' %}<span class="tag">{% if gn < 10 %}0{% endif %}{{ gn }}</span><span>{{ gc.read_time | escape }}</span>{% else %}<span class="tag">{{ gc.domain | escape }}</span>{% if gr == 'lead' %}<span class="quiet">{% if lang == 'ru' %}Главный материал{% else %}Featured guide{% endif %}</span>{% endif %}{% endif %}</div>
+{% if gr == 'lead' %}<h3 id="lead-title">{{ gtitle | escape }}</h3>{% elsif gr == 'row' %}<h4 id="{{ gr }}-{{ gn }}">{{ gtitle | escape }}</h4>{% else %}<h3 id="{{ gr }}-{{ gn }}">{{ gtitle | escape }}</h3>{% endif %}
+<p>{{ gc.card_dek | default: gc.dek | escape }}</p>
+<div class="entry-date">
+{%- if gc.date_modified and gc.date_modified != gc.date_published -%}
+  {%- assign graph_date = gc.date_modified -%}<span>{% if lang == 'ru' %}Обновлено{% else %}Updated{% endif %}
+{%- else -%}
+  {%- assign graph_date = gc.date_published -%}<span>{% if lang == 'ru' %}Опубликовано{% else %}Published{% endif %}
+{%- endif -%}
+{{ ' ' }}{% if lang == 'ru' %}{% assign graph_months = 'янв,фев,мар,апр,май,июн,июл,авг,сен,окт,ноя,дек' | split: ',' %}{% assign graph_month_index = graph_date | date: '%m' | minus: 1 %}{% assign graph_day = graph_date | date: '%d' | plus: 0 %}<time datetime="{{ graph_date }}">{{ graph_day }} {{ graph_months[graph_month_index] }} {{ graph_date | date: '%Y' }}</time>{% else %}<time datetime="{{ graph_date }}">{{ graph_date | date: '%b %-d %Y' }}</time>{% endif %}</span>
+{% if graph_date != gc.date_published %}<span class="vis-hide">{% if lang == 'ru' %}Опубликовано{% else %}Published{% endif %} <time datetime="{{ gc.date_published }}">{{ gc.date_published }}</time></span>{% endif %}
+</div>
+</div>
+<span class="entry-arrow">{% include insights/hub-graphite-arrow.html diagonal=true %}</span>
+</a>
+</article>

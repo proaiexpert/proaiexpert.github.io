@@ -40,7 +40,7 @@
   let autoplayStartedAt = 0;
   let autoplayArmScrollY = scrollY;
   let lastUserScrollAt = performance.now();
-  let hoverIntentTimer = 0;
+  let wheelAt = -Infinity, wheelDir = 0, wheelSum = 0, wheelTaken = false, wheelMagnitude = 0;
   let mobileCueDone = false;
   let mobileCueTimer = 0;
   let lockTimer = 0;
@@ -299,13 +299,35 @@
     button.addEventListener('click',()=>inspectStage(button));
     button.addEventListener('focus',()=>inspectStage(button));
     button.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' ') inspectStage(button);});
-    button.addEventListener('pointerenter',()=>{
-      if(!finePointer.matches)return;
-      clearTimeout(hoverIntentTimer);
-      hoverIntentTimer=setTimeout(()=>inspectStage(button),120);
-    });
-    button.addEventListener('pointerleave',()=>clearTimeout(hoverIntentTimer));
   });
+
+  // Intentional local wheel navigation from the currently displayed scene,
+  // not from the physical reading position (which autoplay never moved).
+  // Never trap a visitor scrolling past before the one-shot show has begun.
+  const storyWheel = e => {
+    if (!desktopAutoplayEligible() || document.hidden || !e.cancelable || e.defaultPrevented ||
+        e.ctrlKey || e.metaKey || e.altKey || e.shiftKey || !e.deltaY ||
+        Math.abs(e.deltaX)>=Math.abs(e.deltaY) || autoplayVisibility<.35 ||
+        !['running','complete','cancelled'].includes(autoplayState)) return;
+    const dir = Math.sign(e.deltaY), t=performance.now(), gap=t-wheelAt;
+    const magnitude = Math.abs(e.deltaY) * (e.deltaMode===1?16:e.deltaMode===2?innerHeight:1);
+    const regularNotch = magnitude>=48 && gap>=65 && Math.abs(magnitude-wheelMagnitude)<1;
+    if (gap>175 || dir!==wheelDir || regularNotch) { wheelSum=0; wheelTaken=false; }
+    wheelAt=t; wheelDir=dir; wheelMagnitude=magnitude;
+    const edge=(dir<0 && currentState===1)||(dir>0 && currentState===4);
+    if (edge && !wheelTaken) {
+      if (autoplayState==='running') cancelAutoplay('manual',true);
+      return; // This outward gesture scrolls the document immediately.
+    }
+    e.preventDefault();
+    if (wheelTaken) return; // Inertia belongs to the gesture that changed one stage.
+    wheelSum+=magnitude;
+    if (wheelSum < 12) return;
+    wheelTaken=true;
+    cancelAutoplay('manual',true);
+    setState(currentState+dir,'manual');
+  };
+  (stickyStage||experience).addEventListener('wheel',storyWheel,{passive:false});
 
   const visibilityObserver = new IntersectionObserver(entries => {
     const entry=entries[0];
@@ -326,7 +348,8 @@
     onScroll();
   };
 
-  window.addEventListener('wheel',()=>{
+  window.addEventListener('wheel',e=>{
+    if(e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey || e.shiftKey || !e.deltaY || Math.abs(e.deltaX)>=Math.abs(e.deltaY))return;
     if(autoplayState==='running')cancelAutoplay('manual',true);
     else if(autoplayState==='armed'){lastUserScrollAt=performance.now();scheduleAutoplayStart();}
   },{passive:true});
@@ -365,7 +388,7 @@
   desktopViewport.addEventListener?.('change',configureMode);
 
   window.addEventListener('pagehide',()=>{
-    clearAutoplayTimers(); clearTimeout(mobileCueTimer); clearTimeout(hoverIntentTimer); clearTimeout(lockTimer);
+    clearAutoplayTimers(); clearTimeout(mobileCueTimer); clearTimeout(lockTimer);
     stopMobileTracking();
     lockObserver.disconnect(); visibilityObserver.disconnect();
   },{once:true});

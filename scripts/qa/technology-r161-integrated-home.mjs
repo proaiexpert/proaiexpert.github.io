@@ -211,9 +211,12 @@ for lang,page in (('en','index.html'),('ru','ru/index.html')):
         stageok('no-js-source',fallbackImg.a.get('src')==fallback and modest+' 600w' in fallbackImg.a.get('srcset',''))
     poster=first(tech.find('img','pa-a-poster'))
     ok('initial-poster',poster.a.get('src')=='/assets/tech-a/pose0.webp?v=7' and '/assets/tech-a/pose0-sm.webp?v=7 600w' in poster.a.get('srcset',''))
-    exit=first(tech.find('p','pa-a-exit')); link=first(exit.find('a')); nextId='fs-showcase-r14-title-'+lang
-    ok('site-case-label',txt(first(exit.direct('span')))==v['case'])
-    ok('case-link-and-real-target',link.a.get('href')=='#'+nextId and 'Financial Stream' in txt(link) and len(byid(nextId))==1 and first(byid(nextId)) in list(nxt.nodes()))
+    # R05.3: the owner chose a direct, title-led handoff; the same case CTA belongs in the proof itself.
+    nextId='fs-showcase-r14-title-'+lang
+    ok('no-duplicate-case-teaser',not tech.find(cls='pa-a-exit') and not any(a.a.get('href')=='#'+nextId for a in tech.find('a')))
+    casePath=('https://proai-expert.com/ru/' if lang=='ru' else 'https://proai-expert.com/')+'case-studies/financial-stream/'
+    target=first(byid(nextId)); ctas=[a for a in nxt.find('a') if a.a.get('href')==casePath]
+    ok('case-heading-and-one-real-link',len(byid(nextId))==1 and target.tag=='h2' and txt(target)=='Financial Stream' and target in list(nxt.nodes()) and len(ctas)==1 and bool(txt(ctas[0])))
 
 REPORT.parent.mkdir(parents=True,exist_ok=True)
 result=dict(version='R7.3',pass_=not errors,common=common,cases=cases,errors=errors)

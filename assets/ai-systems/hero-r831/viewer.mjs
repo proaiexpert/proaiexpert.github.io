@@ -132,6 +132,16 @@ function makeStudio(T,r,scene,s){
  // Front-sided transparent contact sweep; disappears naturally when looking from below.
  const a=document.createElement('canvas');a.width=a.height=128;const ctx=a.getContext('2d'),grad=ctx.createRadialGradient(64,64,3,64,64,64);
  grad.addColorStop(0,'rgba(0,0,0,.82)');grad.addColorStop(.24,'rgba(0,0,0,.55)');grad.addColorStop(.65,'rgba(0,0,0,.14)');grad.addColorStop(1,'rgba(0,0,0,0)');ctx.fillStyle=grad;ctx.fillRect(0,0,128,128);
- const ground=new T.Mesh(new T.PlaneGeometry(4.5,2.8),new T.MeshBasicMaterial({map:new T.CanvasTexture(a),transparent:true,depthWrite:false}));ground.rotation.x=-Math.PI/2;ground.position.set(-.04,.002,0);scene.add(ground);
+ const ink=new T.MeshBasicMaterial({map:new T.CanvasTexture(a),transparent:true,depthWrite:false});
+ // The physical shadow stays attached to the mechanism, never to a DOM
+ // rectangle. Fade THIS transparent material (not the model) to zero before
+ // the viewport clips it. NDC is invariant to DPR, yaw and canvas size.
+ ink.onBeforeCompile=shader=>{
+  shader.vertexShader='varying vec2 shadowScreen;\n'+shader.vertexShader.replace('#include <project_vertex>',
+   '#include <project_vertex>\nshadowScreen=gl_Position.xy/gl_Position.w*.5+.5;');
+  shader.fragmentShader='varying vec2 shadowScreen;\n'+shader.fragmentShader.replace('#include <map_fragment>',
+   '#include <map_fragment>\nvec2 ed=min(shadowScreen,1.-shadowScreen);\nfloat feather=smoothstep(.018,.14,min(ed.x,ed.y));\ndiffuseColor.a*=feather;');
+ };
+ const ground=new T.Mesh(new T.PlaneGeometry(4.5,2.8),ink);ground.rotation.x=-Math.PI/2;ground.position.set(-.04,.002,0);scene.add(ground);
  return rt;
 }

@@ -1,0 +1,34 @@
+/* Preserve R5.1 opaque studio and exact geometry. This is one geometry-aware external perimeter feather. */
+[data-fs-optic]{display:block;position:relative;width:100%;min-width:0;isolation:isolate;align-self:center;color:#113548}
+[data-fs-optic] .fso-stage{
+  width:100%;aspect-ratio:2048/1773;position:relative;touch-action:pan-y pinch-zoom;user-select:none;-webkit-user-select:none;isolation:isolate;
+  -webkit-mask-image:url('./edge-soft.png');
+  -webkit-mask-size:100% 100%;
+  -webkit-mask-repeat:no-repeat;
+  mask-image:url('./edge-soft.png');
+  mask-size:100% 100%;
+  mask-repeat:no-repeat;
+}
+[data-fs-optic][lang=en]{--fso-poster-still:url('./poster-en.webp')}
+[data-fs-optic][lang=ru]{--fso-poster-still:url('./poster-ru.webp')}
+[data-fs-optic] .fso-poster-source{display:contents}
+[data-fs-optic] :is(.fso-poster,.fso-poster-fallback,.fso-canvas){position:absolute;inset:0;width:100%;height:100%;max-width:none;display:block;border:0;object-fit:fill;pointer-events:none}
+[data-fs-optic] .fso-poster{z-index:1;visibility:visible}
+[data-fs-optic] .fso-poster-fallback{z-index:2;visibility:hidden;background-repeat:no-repeat;background-size:100% 100%}
+[data-fs-optic] .fso-canvas{z-index:3;visibility:hidden}
+/* Never crossfade: start image and first painted WebGL share native RGB and exact t=0. */
+[data-fs-optic][data-live] .fso-canvas{visibility:visible}
+[data-fs-optic][data-live] .fso-poster{visibility:hidden}
+/* If the pipeline cannot render, settled artwork sits over the matching grey studio start.
+   The start is retained underneath, so image decoding cannot produce a blank rectangle. */
+[data-fs-optic]:is([data-optic-state=poster],[data-optic-state=context-lost]) .fso-poster-fallback{visibility:visible;background-image:var(--fso-poster-still)}
+@media(hover:hover) and (pointer:fine){[data-fs-optic][data-optic-active] .fso-stage{cursor:default}}
+
+
+html,body{margin:0;height:100%;background:#edf4f4;color:#193b4b;font:13px system-ui}body{display:grid;place-items:center}main{width:min(100%,calc((100dvh - 28px)*1.155));max-height:100%}p{text-align:center;margin:2px}
+/* Only the modal's short, wide iframe. Retain the renderer, its native aspect and shared poster crop. */
+@media(min-aspect-ratio:19/10) and (max-height:520px){
+body{overflow:hidden}main{position:relative;width:100%;height:100%;max-height:100%;overflow:hidden}
+main>[data-fs-optic]{position:absolute;left:50%;top:47.5%;width:min(100%,125dvh);transform:translate(-50%,-50%)}
+main>p{position:absolute;bottom:3px;left:8px;right:8px;margin:0;line-height:16px;pointer-events:none}
+}

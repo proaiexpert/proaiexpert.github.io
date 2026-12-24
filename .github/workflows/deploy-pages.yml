@@ -181,10 +181,44 @@ jobs:
                   else:
                       en_count += 1
 
+          def assert_homepage_footer_r5(route, text):
+              lang = 'ru' if route.startswith('ru/') else 'en'
+              prefix = '/ru/' if lang == 'ru' else '/'
+              assert text.count(f'data-footer-r5="{lang}"') == 1, route
+              assert text.count('id="home-footer"') == 1, route
+              assert text.count('id="pf5-rim"') == 1, route
+              assert text.count('/assets/css/home-footer-final-r5.css') == 1, route
+              assert text.count('/assets/js/home-footer-final-r5.js') == 1, route
+              assert 'data-home-footer-golden-r3' not in text, route
+              for asset in (*golden_css, *golden_js):
+                  assert asset not in text, (route, asset)
+              match = re.search(r'<footer id="home-footer"[^>]*>[\s\S]*?</footer>', text)
+              assert match, route
+              footer = match.group(0)
+              for part in ('pf5-main', 'pf5-cta', 'pf5-lead', 'pf5-action', 'pf5-contact',
+                           'pf5-nav', 'pf5-signature', 'pf5-bottom', 'pf5-brand', 'pf5-socials',
+                           'pf5-meta', 'pf5-copyright'):
+                  assert part in footer, (route, part)
+              expected_links = {
+                  prefix + 'contact/#project-intake', prefix + 'ai-systems/',
+                  prefix + 'websites-branding/', prefix + 'case-studies/',
+                  prefix + 'insights/', prefix + 'about/', prefix,
+                  '/' if lang == 'ru' else '/ru/',
+                  'mailto:hello@proai-expert.com', 'https://t.me/proAiexpert',
+                  'https://github.com/proaiexpert', 'https://www.linkedin.com/in/ihorhorb/',
+                  'https://x.com/proaiexpert',
+              }
+              links = re.findall(r'<a\b[^>]*\bhref="([^"]+)"', footer)
+              assert len(links) == 13 and set(links) == expected_links, (route, links)
+              for token in (*unresolved_liquid, '{% include home-footer-final-r5'):
+                  assert token not in text, (route, token)
+              assert not re.search(r'class=["\'][^"\']*\bsite-footer\b', text, re.IGNORECASE), route
+              assert '/assets/css/footer-system-v1.css' not in text, route
+
           homepage_count = 0
           for route in golden_homepage:
               text = (Path('_site') / route).read_text(encoding='utf-8')
-              assert_golden_footer(route, text)
+              assert_homepage_footer_r5(route, text)
               homepage_count += 1
               if route.startswith('ru/'):
                   ru_count += 1
@@ -199,7 +233,7 @@ jobs:
           assert total_count == total_expected, (total_count, total_expected)
 
           print(f'Golden Footer contract verified for {inner_count} inner routes.')
-          print(f'Golden Homepage Footer verified for {homepage_count} routes.')
+          print(f'R5 Homepage Footer verified for {homepage_count} routes.')
           print(f'Language coverage: EN={en_count}, RU={ru_count}.')
           print(f'Footer verification passed for {total_count} routes total.')
           PY

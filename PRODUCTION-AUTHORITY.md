@@ -89,17 +89,12 @@ The old `home-psychology-practice-title-polish-r1.css` is historical and must no
 The old `home-owner-desktop-recovery-r1-2.css` is historical and must not be treated as current authority.
 
 ### Footer
-Current authority:
-- `assets/css/home-footer-golden-r3.css`
-- `assets/css/home-footer-golden-r3-1.css`
-- `assets/css/home-footer-golden-r3-2-polish.css`
-- `assets/css/home-footer-golden-r3-3-micro-polish.css`
-- `assets/css/home-footer-signature-r4.css`
-- `assets/js/home-footer-golden-r3.js`
-- `assets/js/home-footer-signature-r4.js`
-- `_includes/home-footer-golden-r3.html`
+Current homepage authority (R5 / owner-approved concept 02, 2026-12-24):
+- `_includes/home-footer-final-r5.html`
+- `assets/css/home-footer-final-r5.css`
+- `assets/js/home-footer-final-r5.js`
 
-Footer R4 is the current material authority. Older broad/global recovery lighting is rejected historical implementation and must not be reintroduced.
+The bilingual homepage uses the approved light-outline signature with pointer-driven lunar reflection, compact navigation and the same contact destinations. This scope is homepage-only; shared subpage footers are unchanged. Previous Golden R3 / Signature R4 files and versions are preserved as rollback evidence.
 
 ## Release / cleanup rules
 

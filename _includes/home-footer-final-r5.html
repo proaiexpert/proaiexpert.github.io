@@ -1,0 +1,86 @@
+{% assign footer_lang = include.lang | default: 'en' %}
+{% assign footer_copy = site.data.footer[footer_lang] %}
+{% assign social_data = site.data['social-links'] %}
+{% assign social_keys = social_data.by_language[footer_lang] %}
+{% if footer_lang == 'ru' %}
+  {% assign footer_kicker = 'Следующий шаг' %}
+  {% assign footer_title = 'Готовы построить более сильную систему?' %}
+  {% assign footer_summary = 'Расскажите о своей задаче. Определим, что стоит автоматизировать, улучшить или связать в первую очередь.' %}
+  {% assign footer_action = 'Обсудить проект' %}
+  {% assign footer_contact = 'Связаться' %}
+  {% assign footer_services = 'Направления' %}
+  {% assign footer_company = 'Компания' %}
+  {% assign footer_cases = 'Проекты' %}
+  {% assign footer_insights = 'Материалы' %}
+  {% assign footer_about = 'О нас' %}
+  {% assign footer_nav = 'Навигация футера' %}
+  {% assign footer_prefix = '/ru/' %}
+{% else %}
+  {% assign footer_kicker = 'Next step' %}
+  {% assign footer_title = 'Ready to build a stronger system?' %}
+  {% assign footer_summary = 'Tell us what your business needs. We’ll identify what to automate, improve or connect first.' %}
+  {% assign footer_action = 'Discuss your project' %}
+  {% assign footer_contact = 'Contact' %}
+  {% assign footer_services = 'Capabilities' %}
+  {% assign footer_company = 'Company' %}
+  {% assign footer_cases = 'Selected work' %}
+  {% assign footer_insights = 'Insights' %}
+  {% assign footer_about = 'About' %}
+  {% assign footer_nav = 'Footer navigation' %}
+  {% assign footer_prefix = '/' %}
+{% endif %}
+<link rel="stylesheet" href="/assets/css/home-footer-final-r5.css?v=20261224.1">
+<footer id="home-footer" class="home-footer-final-r5" data-footer-r5="{{ footer_lang }}">
+  <div class="pf5-inner">
+    <div class="pf5-main">
+      <section class="pf5-cta" aria-labelledby="pf5-title">
+        <p class="pf5-kicker">{{ footer_kicker }}</p>
+        <h2 id="pf5-title">{{ footer_title }}</h2>
+        <p class="pf5-lead">{{ footer_summary }}</p>
+        <a class="pf5-action" href="{{ footer_copy.action_href }}">{{ footer_action }} <span aria-hidden="true">↗</span></a>
+      </section>
+      <nav class="pf5-nav" aria-label="{{ footer_nav }}">
+        <div class="pf5-group pf5-contact">
+          <h3>{{ footer_contact }}</h3>
+          <div class="pf5-contact-links">{% include footer-system/contact-links.html lang=footer_lang %}</div>
+        </div>
+        <div class="pf5-group">
+          <h3>{{ footer_services }}</h3>
+          {% for service in footer_copy.services limit:2 %}<a href="{{ service.href }}">{{ service.label }}</a>{% endfor %}
+        </div>
+        <div class="pf5-group">
+          <h3>{{ footer_company }}</h3>
+          <a href="{{ footer_prefix }}case-studies/">{{ footer_cases }}</a>
+          <a href="{{ footer_prefix }}insights/">{{ footer_insights }}</a>
+          <a href="{{ footer_prefix }}about/">{{ footer_about }}</a>
+        </div>
+      </nav>
+    </div>
+    <div class="pf5-signature" data-pf5-signature aria-hidden="true">
+      <svg viewBox="0 0 1100 166" xmlns="http://www.w3.org/2000/svg" aria-hidden="true" focusable="false">
+        <defs>
+          <text id="pf5-word" x="550" y="124" text-anchor="middle" font-family="Inter,Segoe UI,Arial,sans-serif" font-size="133" font-weight="620" letter-spacing="-5" textLength="1047" lengthAdjust="spacingAndGlyphs">ProAI Expert</text>
+          <radialGradient id="pf5-rim" gradientUnits="userSpaceOnUse" cx="530" cy="86" r="245">
+            <stop stop-color="#e5edee"/><stop offset=".34" stop-color="#b2c6d0"/><stop offset=".7" stop-color="#485c66"/><stop offset="1" stop-color="#19252d"/>
+          </radialGradient>
+        </defs>
+        <use href="#pf5-word" fill="none" stroke="#101b21" stroke-width="4.1" transform="translate(0 1.2)" opacity=".8"/>
+        <use href="#pf5-word" fill="none" stroke="#50636e" stroke-width="1.5" opacity=".55"/>
+        <use href="#pf5-word" fill="none" stroke="url(#pf5-rim)" stroke-width="2.05" opacity=".95"/>
+      </svg>
+    </div>
+    <div class="pf5-bottom">
+      <a class="pf5-brand" href="{{ footer_copy.home_href }}" aria-label="{{ footer_copy.home_label }}">
+        <img src="/assets/brand/proai-logo-r341/proai-logo-r341-static-cube-320.png" alt="" width="32" height="32" loading="lazy" decoding="async"><span>ProAI Expert</span>
+      </a>
+      <nav class="pf5-socials" aria-label="{{ footer_copy.social_label }}">
+        {% for social_key in social_keys %}{% unless social_key == 'telegram' %}{% assign social = social_data.profiles[social_key] %}<a href="{{ social.href }}" target="_blank" rel="noopener noreferrer" aria-label="{{ social.labels[footer_lang] }}">{{ social.name }}</a>{% endunless %}{% endfor %}
+      </nav>
+      <div class="pf5-meta">
+        <nav aria-label="{{ footer_copy.locale_label }}"><a href="{% if footer_lang == 'ru' %}/{% else %}/ru/{% endif %}" lang="{{ footer_copy.locale_lang }}" hreflang="{{ footer_copy.locale_lang }}">{{ footer_copy.locale_text }}</a></nav>
+        <p class="pf5-copyright">© {{ 'now' | date: '%Y' }} ProAI Expert</p>
+      </div>
+    </div>
+  </div>
+</footer>
+<script src="/assets/js/home-footer-final-r5.js?v=20261224.1" defer></script>

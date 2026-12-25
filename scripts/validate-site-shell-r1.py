@@ -68,6 +68,16 @@ GOLDEN_STYLES = (
     "/assets/css/home-footer-signature-r4.css",
 )
 
+R5_AI_ROUTES = ("/ai-systems/", "/ru/ai-systems/")
+R5_CSS = "/assets/css/home-footer-final-r5.css"
+R5_JS = "/assets/js/home-footer-final-r5.js"
+R5_PARTS = (
+    "pf5-main", "pf5-cta", "pf5-lead", "pf5-action", "pf5-contact",
+    "pf5-nav", "pf5-signature", "pf5-bottom", "pf5-brand", "pf5-socials",
+    "pf5-meta", "pf5-copyright",
+)
+
+
 ALLOWED_SHELL_STYLE_FILES = {
     Path("assets/css/header-system-v1.css"),
     Path("assets/css/header-footer-logo-r1.css"),
@@ -173,6 +183,74 @@ def rendered_style_audit(route: str, html: str, site_root: Path) -> list[str]:
     return errors
 
 
+def validate_ai_footer_r5(route: str, html: str, site_root: Path) -> list[str]:
+    errors: list[str] = []
+    lang = "ru" if route.startswith("/ru/") else "en"
+    prefix = "/ru/" if lang == "ru" else "/"
+    other_lang = "en" if lang == "ru" else "ru"
+    locale_target = "/ai-systems/" if lang == "ru" else "/ru/ai-systems/"
+    title = (
+        "Какой процесс в вашем бизнесе всё ещё приходится делать вручную?"
+        if lang == "ru" else "Which workflow in your business still depends on manual work?"
+    )
+    action = "Обсудить автоматизацию" if lang == "ru" else "Discuss automation"
+    checks = {
+        "AI R5 footer marker": html.count(f'data-footer-r5="{lang}"') == 1,
+        "AI R5 footer ID": html.count('id="home-footer"') == 1,
+        "AI R5 signature": html.count('id="pf5-rim"') == 1,
+        "AI R5 CSS": html.count(R5_CSS) == 1,
+        "AI R5 JS": html.count(R5_JS) == 1,
+        "absence of legacy R3/R4 footer": (
+            'data-home-footer-golden-r3' not in html
+            and 'data-site-footer-canonical="golden-r1"' not in html
+            and all(asset not in html for asset in (
+                *GOLDEN_STYLES,
+                "/assets/js/home-footer-golden-r3.js",
+                "/assets/js/home-footer-signature-r4.js",
+            ))
+        ),
+    }
+    for label, passed in checks.items():
+        if not passed:
+            errors.append(f"{route}: violation - {label}")
+    footer = re.findall(r'<footer\b[^>]*id="home-footer"[^>]*>[\s\S]*?</footer>', html, re.I)
+    if len(footer) != 1 or len(re.findall(r'<footer\b', html, re.I)) != 1:
+        return errors + [f"{route}: expected exactly one R5 footer"]
+    footer_html = footer[0]
+    if f'data-footer-r5="{lang}"' not in footer_html or 'class="home-footer-final-r5"' not in footer_html:
+        errors.append(f"{route}: R5 footer component marker is not canonical")
+    for part in R5_PARTS:
+        if part not in footer_html:
+            errors.append(f"{route}: R5 footer missing {part}")
+    if f'<h2 id="pf5-title">{title}</h2>' not in footer_html:
+        errors.append(f"{route}: approved AI R5 CTA heading differs")
+    if not re.search(r'<a\b(?=[^>]*\sclass="pf5-action")(?=[^>]*\shref="' + re.escape(prefix + 'contact/#project-intake') + r'")[^>]*>\s*' + re.escape(action) + r'\s*<span\b', footer_html):
+        errors.append(f"{route}: approved AI R5 CTA action differs")
+    expected_links = {
+        prefix + "contact/#project-intake", prefix + "ai-systems/",
+        prefix + "websites-branding/", prefix + "case-studies/",
+        prefix + "insights/", prefix + "about/", prefix, locale_target,
+        "mailto:hello@proai-expert.com", "https://t.me/proAiexpert",
+        "https://github.com/proaiexpert", "https://www.linkedin.com/in/ihorhorb/",
+        "https://x.com/proaiexpert",
+    }
+    links = re.findall(r'<a\b[^>]*\bhref="([^"]+)"', footer_html, re.I)
+    if len(links) != 13 or set(links) != expected_links:
+        errors.append(f"{route}: AI R5 footer links differ from approved 13 destinations")
+    if not re.search(
+        r'<a\b(?=[^>]*\shref="' + re.escape(locale_target) + r'")'
+        r'(?=[^>]*\slang="' + other_lang + r'")(?=[^>]*\shreflang="' + other_lang + r'")[^>]*>',
+        footer_html, re.I,
+    ):
+        errors.append(f"{route}: R5 footer locale must target opposite AI Systems route")
+    for href in links:
+        target = urlsplit(href)
+        if not target.scheme and not target.netloc and target.path.startswith("/"):
+            if not route_file(site_root, target.path).is_file():
+                errors.append(f"{route}: R5 footer links to missing route {target.path}")
+    return errors
+
+
 def validate_rendered_page(route: str, path: Path, site_root: Path) -> list[str]:
     errors: list[str] = []
     if not path.is_file():
@@ -184,15 +262,20 @@ def validate_rendered_page(route: str, path: Path, site_root: Path) -> list[str]
     )
     checks = {
         "канонический Header": canonical_header_count == 1,
-        "канонический Golden Footer": html.count('data-site-footer-canonical="golden-r1"') == 1,
         "Header CSS": html.count("/assets/css/header-system-v1.css") == 1,
         "Header JS": html.count("/assets/js/header-system-v1.js") == 1,
-        "Footer material JS": html.count("/assets/js/home-footer-golden-r3.js") == 1,
-        "Footer signature JS": html.count("/assets/js/home-footer-signature-r4.js") == 1,
         "inner body hook": html.count("proai-inner-golden-r1") >= 1,
     }
-    for asset in GOLDEN_STYLES:
-        checks[f"Footer CSS {asset.rsplit('/', 1)[-1]}"] = html.count(asset) == 1
+    if route in R5_AI_ROUTES:
+        errors.extend(validate_ai_footer_r5(route, html, site_root))
+    else:
+        checks.update({
+            "канонический Golden Footer": html.count('data-site-footer-canonical="golden-r1"') == 1,
+            "Footer material JS": html.count("/assets/js/home-footer-golden-r3.js") == 1,
+            "Footer signature JS": html.count("/assets/js/home-footer-signature-r4.js") == 1,
+        })
+        for asset in GOLDEN_STYLES:
+            checks[f"Footer CSS {asset.rsplit('/', 1)[-1]}"] = html.count(asset) == 1
 
     for label, passed in checks.items():
         if not passed:
@@ -206,6 +289,9 @@ def validate_rendered_page(route: str, path: Path, site_root: Path) -> list[str]
         errors.append(f"{route}: в rendered HTML остался Liquid")
 
     errors.extend(rendered_style_audit(route, html, site_root))
+
+    if route in R5_AI_ROUTES:
+        return errors  # strict R5 component and link checks already executed
 
     footer = re.search(
         r'<footer\b[^>]*data-site-footer-canonical="golden-r1"[\s\S]*?</footer>',

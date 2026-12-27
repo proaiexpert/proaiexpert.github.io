@@ -69,6 +69,7 @@ GOLDEN_STYLES = (
 )
 
 R5_AI_ROUTES = ("/ai-systems/", "/ru/ai-systems/")
+WB_R94_ROUTES = ("/websites-branding/", "/ru/websites-branding/")
 R5_CSS = "/assets/css/home-footer-final-r5.css"
 R5_JS = "/assets/js/home-footer-final-r5.js"
 R5_PARTS = (
@@ -251,12 +252,84 @@ def validate_ai_footer_r5(route: str, html: str, site_root: Path) -> list[str]:
     return errors
 
 
+
+def validate_wb_r94(route: str, html: str, site_root: Path) -> list[str]:
+    """Owner-approved standalone R9.4 shell; strict scope is the two WB routes."""
+    errors: list[str] = []
+    lang = "ru" if route.startswith("/ru/") else "en"
+    prefix = "/ru/" if lang == "ru" else "/"
+    peer = "/websites-branding/" if lang == "ru" else "/ru/websites-branding/"
+    other = "en" if lang == "ru" else "ru"
+    folder = "/assets/websites-branding-r94/"
+    cta = prefix + "contact/?selected_direction=websites_branding#project-intake"
+    footer = re.findall(r'<footer\b[^>]*id="footer"[^>]*>[\s\S]*?</footer>', html, re.I)
+    checks = {
+        "release marker": html.count('data-wb-release="r94"') == 1,
+        "mast": len(re.findall(r'<header\b[^>]*class="mast"[^>]*>', html)) == 1,
+        "footer": len(footer) == 1 and len(re.findall(r'<footer\b', html, re.I)) == 1,
+        "hero/identity/scope/lumen/folio scenes": all(html.count(f'id="{x}"') == 1 for x in ('signature','scope','identity','build','lumen','after-click','work','start','brief','choice','answer','exhibit','nav','menu')),
+        "locale": re.search(r'<html\b[^>]*lang="'+lang+r'"', html) is not None,
+        "canonical": f'https://proai-expert.com{route}' in html and re.search(r'<link\b[^>]*href="https://proai-expert.com'+re.escape(route)+r'"[^>]*rel="canonical"', html) is not None,
+        "no preview robots": not re.search(r'<meta\b(?=[^>]*name="robots")(?=[^>]*content="[^"]*noindex)', html,re.I),
+        "no unresolved Liquid": "{%" not in html and "{{" not in html,
+        "canonical logo": folder+'hero/proai-header-r111-static-cube-320.png' in html and 'proai-logo-r341__wordmark' in html,
+        "standalone assets only": re.search(r'/assets/css/(?:header-system-v1|home-footer-golden|home-footer-final|footer-system-v1)',html) is None,
+    }
+    for key, passed in checks.items():
+        if not passed: errors.append(f"{route}: R9.4 violation - {key}")
+    assets = re.findall(r'<(?:script|link)\b[^>]*(?:src|href)="([^"]+)"',html,re.I)
+    local_assets = [a for a in assets if a.startswith("/assets/")]
+    wired = [folder+name for name in (
+        "hero/wordmark.css","hero/studio.css","hero/sequence.js","hero/fold.mjs",
+        "wb-r9/world.css","wb-r9/lumen.css","wb-r9/scope.css","wb-r9/impression.css",
+        "wb-r9/light.js","wb-r9/lumen.js","wb-r9/world.js","wb-r9/impression.js",
+    )]
+    for asset in wired:
+        if local_assets.count(asset)!=1: errors.append(f"{route}: expected one {asset}")
+    for asset in local_assets:
+        if not asset.startswith(folder) or not (site_root/urlsplit(asset).path.lstrip("/")).is_file():
+            errors.append(f"{route}: unexpected or missing R9.4 asset {asset}")
+    for langcode, target in (("en","/websites-branding/"),("ru","/ru/websites-branding/"),("x-default","/websites-branding/")):
+        if not re.search(r'<link\b(?=[^>]*href="https://proai-expert.com'+re.escape(target)+r'")(?=[^>]*hreflang="'+langcode+r'")(?=[^>]*rel="alternate")',html):
+            errors.append(f"{route}: missing reciprocal hreflang {langcode}")
+    for a in re.findall(r'<a\b[^>]*>',html,re.I):
+        m=re.search(r'\bhref="([^"]+)"',a)
+        if not m: continue
+        href=m.group(1)
+        if href.startswith("/") and not href.startswith("//"):
+            if 'target="_blank"' in a or not route_file(site_root,urlsplit(href).path).is_file():
+                errors.append(f"{route}: internal link missing or new-tab {href}")
+        if href.startswith("https://proai-expert.com/"):
+            errors.append(f"{route}: preview absolute anchor {href}")
+    for selector in ('id="locale"','class="switch"'):
+        if not re.search(r'<a\b(?=[^>]*'+selector+r')(?=[^>]*href="'+re.escape(peer)+r'")(?=[^>]*lang="'+other+r'")(?=[^>]*hreflang="'+other+r'")',html):
+            errors.append(f"{route}: wrong locale control {selector}")
+    for data_go, href in (("", prefix), ("contact/?selected_direction=websites_branding#project-intake", cta)):
+        if not re.search(r'<a\b(?=[^>]*data-go="'+re.escape(data_go)+r'")(?=[^>]*href="'+re.escape(href)+r'")',html):
+            errors.append(f"{route}: wrong script-mapped internal link {href}")
+    for cls in ('cta','start-link'):
+        if not re.search(r'<a\b(?=[^>]*class="[^"]*\b'+cls+r'\b[^"]*")(?=[^>]*href="'+re.escape(cta)+r'")',html):
+            errors.append(f"{route}: wrong project CTA {cls}")
+    if len(footer)==1:
+        foot=footer[0]
+        parts=("base-map","base-contact","imprint","footer-logo","switch","to-top")
+        if any(part not in foot for part in parts):
+            errors.append(f"{route}: incomplete owner-approved R9.4 footer")
+        links=re.findall(r'<a\b[^>]*\bhref="([^"]+)"',foot,re.I)
+        expected={cta,prefix+"ai-systems/","#signature",prefix+"case-studies/",prefix+"insights/",prefix+"about/",prefix,peer,
+            "mailto:hello@proai-expert.com","https://t.me/proAiexpert","https://github.com/proaiexpert","https://www.linkedin.com/in/ihorhorb/","https://x.com/proaiexpert"}
+        if len(links)!=14 or set(links)!=expected or links.count("#signature")!=2:
+            errors.append(f"{route}: R9.4 footer link set differs: {links}")
+    return errors
+
 def validate_rendered_page(route: str, path: Path, site_root: Path) -> list[str]:
     errors: list[str] = []
     if not path.is_file():
         return [f"{route}: отсутствует rendered index.html"]
 
     html = path.read_text(encoding="utf-8")
+    if route in WB_R94_ROUTES:
+        return validate_wb_r94(route, html, site_root)
     canonical_header_count = len(
         re.findall(r"<header\b[^>]*\bdata-site-header(?:\s|=|>)", html, re.IGNORECASE)
     )
@@ -403,7 +476,8 @@ def main() -> int:
     if site_root.is_dir():
         for path in site_root.rglob("*.html"):
             try:
-                if "proai-inner-golden-r1" in path.read_text(encoding="utf-8", errors="replace"):
+                text = path.read_text(encoding="utf-8", errors="replace")
+                if "proai-inner-golden-r1" in text or (path in [route_file(site_root, r) for r in WB_R94_ROUTES] and 'data-wb-release="r94"' in text):
                     rendered_inner += 1
             except OSError:
                 continue

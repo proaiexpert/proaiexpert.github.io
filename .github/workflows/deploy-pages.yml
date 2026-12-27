@@ -109,6 +109,9 @@ jobs:
           ]
           golden_homepage = ['index.html', 'ru/index.html']
           ai_r5_routes = ('ai-systems/index.html', 'ru/ai-systems/index.html')
+          wb_r94_routes = ('websites-branding/index.html', 'ru/websites-branding/index.html')
+          import runpy
+          wb_check = runpy.run_path('scripts/validate-site-shell-r1.py')['validate_wb_r94']
 
           families = {
               'commercial': commercial,
@@ -221,6 +224,7 @@ jobs:
 
           inner_count = 0
           ai_r5_count = 0
+          wb_r94_count = 0
           en_count = 0
           ru_count = 0
           for family, routes in families.items():
@@ -230,6 +234,11 @@ jobs:
                       assert family == 'commercial', (route, family)
                       assert_r5_footer(route, text, ai=True)
                       ai_r5_count += 1
+                  elif route in wb_r94_routes:
+                      assert family == 'commercial', (route, family)
+                      errors = wb_check('/' + route.removesuffix('index.html'), text, Path('_site'))
+                      assert not errors, (route, errors)
+                      wb_r94_count += 1
                   else:
                       assert_golden_footer(route, text, expected_family=family, require_canonical=True)
                   inner_count += 1
@@ -253,11 +262,13 @@ jobs:
           total_expected = inner_expected + len(golden_homepage)
           assert inner_count == inner_expected, (inner_count, inner_expected)
           assert ai_r5_count == len(ai_r5_routes), (ai_r5_count, ai_r5_routes)
+          assert wb_r94_count == len(wb_r94_routes), (wb_r94_count, wb_r94_routes)
           assert homepage_count == len(golden_homepage), (homepage_count, len(golden_homepage))
           assert total_count == total_expected, (total_count, total_expected)
 
-          print(f'Golden Footer contract verified for {inner_count - ai_r5_count} legacy inner routes.')
+          print(f'Golden Footer contract verified for {inner_count - ai_r5_count - wb_r94_count} legacy inner routes.')
           print(f'R5 AI Systems Footer verified for {ai_r5_count} inner routes.')
+          print(f'R9.4 Websites & Branding Footer verified for {wb_r94_count} routes.')
           print(f'R5 Homepage Footer verified for {homepage_count} routes.')
           print(f'Language coverage: EN={en_count}, RU={ru_count}.')
           print(f'Footer verification passed for {total_count} routes total.')

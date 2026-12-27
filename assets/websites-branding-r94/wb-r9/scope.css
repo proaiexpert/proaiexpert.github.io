@@ -1,0 +1,97 @@
+/* A short, reversible reading pass. There is no scroll container. */
+.scope{
+ overflow:clip;
+ background:radial-gradient(ellipse at 74% 35%,#fffdf7,transparent 48%),linear-gradient(121deg,#f6f0e6,#e9dfce);
+}
+.scope-grid.wrap{
+ display:grid;grid-template-columns:38% minmax(0,1fr);grid-template-rows:1fr auto auto auto 1fr;gap:0 5%;
+ min-height:100svh;padding-block:clamp(36px,6svh,96px);align-content:center;align-items:center;
+}
+.scope-heading{align-self:end;grid-area:2/1}
+.scope-controls{grid-area:3/1}
+.scope .link{grid-row:4}
+.scope .scope-heading h2{margin:.38em 0 .43em;font-size:clamp(54px,min(6.4vw,11svh),135px)}
+.scope .paths{margin:0}
+.scope .paths button{position:relative;min-height:2.33em;font-size:clamp(26px,min(2.59vw,5.1svh),55px);gap:.8em}
+.scope .paths button:after{content:'';height:2px;background:#aa693e;position:absolute;top:-1px;left:0;right:0;transform-origin:0;transform:scaleX(0);transition:transform .4s var(--ease)}
+.scope .paths button.showing:after{transform:scaleX(1)}
+.scope .paths button.showing small{color:var(--rust);font-weight:730}
+.scope .link{grid-column:1;align-self:start;width:fit-content;margin-top:1.3em;gap:.7em}
+.route-selection:not(:empty):before{content:"/";margin-right:.7em;opacity:.7}
+.route-runway{grid-column:2;grid-row:1/-1;min-width:0}
+.route-visual{position:relative;isolation:isolate}
+.scope-object{position:relative;margin:auto;width:min(111%,83svh);left:50%;transform:translateX(-50%);margin-left:0;aspect-ratio:1.55;user-select:none}
+.scope-object:before{content:"";position:absolute;inset:72% 9% 0;background:radial-gradient(ellipse,#311d1161,transparent 67%);transform:rotate(-5deg);filter:blur(12px)}
+.scope-object canvas,.scope-object>.object-webgl{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+.scope-object-flat{position:absolute;inset:16% 14%;background:radial-gradient(circle at 34% 0,#286454,#082526);border:2px solid #cf9d6d;border-radius:4%;box-shadow:0 1px #864321,0 5px #203633,0 7px #e2c296,0 11px #25473c,8px 25px 30px #51371940;transform:perspective(50em) rotateX(18deg) rotateY(-14deg) rotateZ(-9deg);color:#fde6c8;container-type:inline-size}
+.scope-object-flat i{position:absolute;left:10%;top:20%;font:italic 23cqw var(--serif)}
+.scope-object-flat span{position:absolute;left:11%;top:71%;font-size:4cqw}
+.scope-object-flat b{position:absolute;width:50%;aspect-ratio:1;right:3%;top:9%;border-radius:50%;background:repeating-conic-gradient(#62321f,#ffcda2 3deg,#854724 7.5deg);mask-image:radial-gradient(transparent 27%,#000 28%);box-shadow:0 10px 20px #0007}
+.scope-object>canvas[data-plate]{inset:14% 12%;width:76%;height:72%;border-radius:4%;box-shadow:0 2px #d19c6f,0 6px #193535,0 8px #d7b179,0 10px #785741,4px 20px 25px #38211638;transform:perspective(50em) rotateX(16deg) rotateY(-11deg) rotateZ(var(--rest,-8deg));transition:transform .45s var(--ease)}
+.scope-object.rendered>:not(.object-webgl),.scope-object.painted .scope-object-flat{visibility:hidden}
+.scope .routes{margin:0 auto;max-width:41vw;counter-reset:route}
+.scope .routes article{counter-increment:route}
+.scope .routes article+article{margin-top:2em}
+.scope .routes h3{font-size:clamp(25px,2.14vw,50px);text-wrap:pretty}
+.scope .routes p{line-height:1.4;margin:.72em 0;font-size:clamp(16px,1.18vw,24px);max-width:55ch}
+.route-caption{display:flex;gap:.8em;align-items:center;letter-spacing:.086em;font-size:clamp(11px,.87vw,18px);font-weight:630;text-transform:uppercase;margin-bottom:.88em;color:var(--rust)}
+.route-caption:before{content:'0' counter(route) ' / 03';font:500 1em ui-monospace,monospace;letter-spacing:.035em}
+.route-caption:after{content:'';height:1px;width:4em;background:currentColor;opacity:.45}
+.scope[data-view] .routes{display:grid}
+.scope[data-view] .routes article{grid-area:1/1;opacity:0;visibility:hidden;margin:0;transform:translateY(.55em);transition:opacity .16s,visibility 0s .16s,transform .28s}
+.scope[data-view] .routes .current{visibility:visible;opacity:1;transform:none;transition-duration:.32s,0s,.42s;transition-delay:.09s}
+@media(prefers-reduced-motion:no-preference){
+ .scope[data-view]:after{content:"";display:block;height:clamp(510px,99svh,1050px)}
+ .scope[data-view] .scope-grid{position:sticky;top:var(--rest-top,0)}
+}
+@media(max-width:930px) and (min-height:601px),(max-width:660px) and (orientation:portrait){
+ .scope-grid.wrap{display:flex;flex-flow:column;justify-content:center;gap:0;align-items:stretch;max-width:675px;padding-block:clamp(23px,4.3svh,48px)}
+ .scope-heading{align-self:stretch}
+ .scope .scope-heading h2{font-size:clamp(33px,9.7vw,65px);margin:.34em 0 .35em}
+ .scope h2 em{display:inline}
+ .scope .paths{display:flex;gap:2.5%;justify-content:space-between}
+ .scope .paths button{font-size:clamp(13px,3.88vw,22px);min-height:44px;width:auto;gap:.35em;letter-spacing:-.04em;justify-content:center;border-bottom:1px solid var(--line);flex:1 0 auto}
+ .scope .paths button small{display:none}
+ .scope .paths .choice-mark{order:-1;min-width:10px;min-height:10px;margin-left:0}
+ .scope .scope-object{width:min(111%,52svh)}
+ .scope .routes{max-width:none}
+ .scope .routes h3{font-size:clamp(21px,5.92vw,33px)}
+ .scope .routes p{font-size:clamp(15px,3.84vw,18px);margin:.55em 0}
+ .scope .routes ul{font-size:clamp(12px,3.15vw,17px);gap:3px 9px}
+ .scope .route-caption{margin-bottom:.56em}
+ .scope .link{font-size:15px;margin-top:.7em}
+}
+@media(orientation:landscape) and (max-height:600px),(min-width:661px) and (max-width:930px) and (max-height:600px){
+ .scope .scope-grid{grid-template-columns:46% 51%;grid-template-rows:auto auto auto;column-gap:3%;padding-block:18px;padding-inline:4vw}
+ .scope-heading{grid-area:1/1}
+ .scope .scope-heading h2{font-size:clamp(24px,4.35vw,54px);margin:.32em 0 .5em}
+ .scope h2 em{display:inline}
+ .scope .route-runway{display:contents}
+ .scope .route-visual{grid-area:1/2/3/3;align-self:end}
+ .scope .scope-object{width:min(104%,100svh);margin-bottom:2px}
+ .scope .routes{grid-area:2/1;align-self:start;max-width:100%}
+ .scope .routes h3{font-size:clamp(19px,2.55vw,26px)}
+ .scope .routes p{font-size:clamp(14px,1.7vw,18px);line-height:1.31;margin:.57em 0}
+ .scope .routes ul{font-size:12px;gap:3px 8px}
+ .route-caption{margin-bottom:.45em;font-size:10px}
+ .scope .link{grid-row:3;font-size:14px;margin:0}
+ .scope-controls{grid-area:3/2;align-self:start}
+ .scope .paths{display:flex;gap:6px}
+ .scope .paths button{font-size:clamp(12px,1.8vw,19px);min-height:44px;justify-content:center;flex:1 0 auto;width:auto;gap:.3em;letter-spacing:-.04em;border-bottom:1px solid var(--line)}
+ .scope .paths small{display:none}
+ .scope .choice-mark{min-width:10px;min-height:10px;margin:0;order:-1}
+}
+@media(prefers-reduced-motion:reduce){
+ .scope *{transition:none!important}
+}
+@media(max-width:355px){.scope .paths .choice-mark{display:none}.scope .paths button[aria-pressed=true]{font-weight:720}}
+/* Keep the full decision area above the fold on short phones. */
+@media(orientation:portrait) and (max-height:680px) and (max-width:520px){
+ .scope .scope-grid{padding-block:14px}
+ .scope .scope-heading h2{font-size:clamp(29px,9vw,39px);margin:.35em 0 .19em}
+ .scope .scope-object{width:min(105%,48svh)}
+ .scope .routes p{font-size:14px;line-height:1.34;margin:.44em 0}
+ .scope .routes h3{font-size:20px}
+ .scope .route-caption{margin-bottom:.39em}
+ .scope .link{margin-top:.34em}
+}

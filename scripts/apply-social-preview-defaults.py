@@ -209,6 +209,30 @@ ARTICLE02_SOCIAL = {
     Path("ru/insights/sayt-dlya-russkoyazychnogo-biznesa-v-ssha/index.html"): (ARTICLE02_IMAGE, "Светлая и зелёная ленты проходят по каменным ступеням к общей медной площадке с указателем назначения."),
 }
 
+# Service R2 covers: exact routes only; retain all existing Home/article defaults.
+SERVICE_SOCIAL = {
+    Path("websites-branding/index.html"): (
+        "proai-websites-branding-og-en-r2.png",
+        "a8a58c93d333102db08505f41351c6774b4c919254c450b2e7b8e412a1eaceeb",
+        "ProAI Expert: From type to site. A jade-and-copper website shown on a laptop and phone.",
+    ),
+    Path("ru/websites-branding/index.html"): (
+        "proai-websites-branding-og-ru-r2.png",
+        "450c9bf42814cc79ce4234c9407dd492f69ca6964ebbd5efe87c7cc26b791df2",
+        "ProAI Expert: От буквы до сайта. Сайт в изумрудно-медных тонах на ноутбуке и телефоне.",
+    ),
+    Path("ai-systems/index.html"): (
+        "proai-ai-systems-og-en-r2.png",
+        "3a4b9322f9eed9d37885304a21cc1482460d94ba2cfc94a9be59a6d5a503c86e",
+        "ProAI Expert: Business automation with AI. A precision workflow instrument carrying a task to a result.",
+    ),
+    Path("ru/ai-systems/index.html"): (
+        "proai-ai-systems-og-ru-r2.png",
+        "4da38b846384856b59fcc63c905be5b93904a51b721e399676c8754b8001c879",
+        "ProAI Expert: Автоматизация бизнеса с ИИ. Инженерная модель перехода от задачи к результату.",
+    ),
+}
+
 ASSETS = {
     "en": {
         "filename": "proai-home-og-en-r1-1.png",
@@ -277,6 +301,8 @@ def sha256_bytes(data: bytes) -> str:
 def validate_assets(root: Path) -> None:
     for spec in ASSETS.values():
         check_png(root / "assets" / "social" / spec["filename"], spec["sha256"])
+    for filename, expected_sha, _ in SERVICE_SOCIAL.values():
+        check_png(root / "assets" / "social" / filename, expected_sha)
     # Article 13 is an approved, repository-owned image. Retain strict SHA
     # guards on the independent global OG assets above.
     path = root / ARTICLE13_PNG
@@ -322,7 +348,10 @@ def is_ru_page(rel: Path, text: str) -> bool:
 
 
 def social_values(rel: Path, is_ru: bool) -> tuple[str, str]:
-    # Use exact approved per-article routes; all other pages retain global defaults.
+    # Use exact approved service and per-article routes; all other pages retain global defaults.
+    if rel in SERVICE_SOCIAL:
+        filename, _, alt = SERVICE_SOCIAL[rel]
+        return "https://proai-expert.com/assets/social/" + filename, alt
     if rel in ARTICLE02_SOCIAL:
         return ARTICLE02_SOCIAL[rel]
     if rel in ARTICLE09_SOCIAL:

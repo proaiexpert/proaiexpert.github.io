@@ -209,7 +209,8 @@ ARTICLE02_SOCIAL = {
     Path("ru/insights/sayt-dlya-russkoyazychnogo-biznesa-v-ssha/index.html"): (ARTICLE02_IMAGE, "Светлая и зелёная ленты проходят по каменным ступеням к общей медной площадке с указателем назначения."),
 }
 
-# Service R2 covers: exact routes only; retain all existing Home/article defaults.
+# Approved service covers: exact routes only; AI Systems R42 uses its two native JPEGs.
+# Retain all Home, Websites & Branding and article defaults.
 SERVICE_SOCIAL = {
     Path("websites-branding/index.html"): (
         "proai-websites-branding-og-en-r2.png",
@@ -222,14 +223,14 @@ SERVICE_SOCIAL = {
         "ProAI Expert: От буквы до сайта. Сайт в изумрудно-медных тонах на ноутбуке и телефоне.",
     ),
     Path("ai-systems/index.html"): (
-        "proai-ai-systems-og-en-r2.png",
-        "3a4b9322f9eed9d37885304a21cc1482460d94ba2cfc94a9be59a6d5a503c86e",
-        "ProAI Expert: Business automation with AI. A precision workflow instrument carrying a task to a result.",
+        "ai-systems-r35-en.jpg",
+        "27e2368b3b2c3cf9b1ab4bace3dc09d9bb1bcd79d6ae64340f608328873a8340",
+        "ProAI Expert AI Systems: the graphite automation core",
     ),
     Path("ru/ai-systems/index.html"): (
-        "proai-ai-systems-og-ru-r2.png",
-        "4da38b846384856b59fcc63c905be5b93904a51b721e399676c8754b8001c879",
-        "ProAI Expert: Автоматизация бизнеса с ИИ. Инженерная модель перехода от задачи к результату.",
+        "ai-systems-r35-ru.jpg",
+        "18a12967782e112c56f9e2437bca88ec753e68b578f87be3b078fe37b8a0d5cc",
+        "AI-системы ProAI Expert: графитовое ядро автоматизации",
     ),
 }
 
@@ -301,8 +302,12 @@ def sha256_bytes(data: bytes) -> str:
 def validate_assets(root: Path) -> None:
     for spec in ASSETS.values():
         check_png(root / "assets" / "social" / spec["filename"], spec["sha256"])
-    for filename, expected_sha, _ in SERVICE_SOCIAL.values():
-        check_png(root / "assets" / "social" / filename, expected_sha)
+    for route, (filename, expected_sha, _) in SERVICE_SOCIAL.items():
+        path = root / "assets" / "social" / filename
+        if route in (Path("ai-systems/index.html"), Path("ru/ai-systems/index.html")):
+            check_jpeg(path, expected_sha)
+        else:
+            check_png(path, expected_sha)
     # Article 13 is an approved, repository-owned image. Retain strict SHA
     # guards on the independent global OG assets above.
     path = root / ARTICLE13_PNG
@@ -448,6 +453,44 @@ def check_png(path: Path, expected_sha: str) -> None:
     height = int.from_bytes(data[20:24], "big")
     if (width, height) != (1200, 630):
         raise AssertionError(f"Wrong OG dimensions for {path}: {width}x{height}")
+
+
+def check_jpeg(path: Path, expected_sha: str) -> None:
+    """Strict byte and baseline JPEG dimension check for the two approved AI covers."""
+    if not path.is_file():
+        raise AssertionError(f"Missing AI social preview asset: {path}")
+    data = path.read_bytes()
+    actual = sha256_bytes(data)
+    if actual != expected_sha:
+        raise AssertionError(f"Unexpected bytes for AI social preview asset: {path}; expected {expected_sha}, got {actual}")
+    if len(data) < 16 or data[:2] != b"\xff\xd8" or data[-2:] != b"\xff\xd9":
+        raise AssertionError(f"Not a valid JPEG: {path}")
+    pos = 2
+    frame = None
+    while pos < len(data) - 2:
+        if data[pos] != 0xff:
+            raise AssertionError(f"Invalid JPEG marker: {path}")
+        while pos < len(data) and data[pos] == 0xff:
+            pos += 1
+        if pos >= len(data):
+            break
+        marker = data[pos]
+        pos += 1
+        if marker == 0xda:  # Start of scan; headers are complete.
+            break
+        if marker == 0xd9:
+            break
+        length = int.from_bytes(data[pos:pos + 2], "big")
+        if length < 2 or pos + length > len(data):
+            raise AssertionError(f"Invalid JPEG segment: {path}")
+        if marker == 0xc0:  # Approved covers use baseline DCT, sample precision 8.
+            if length < 8 or frame is not None:
+                raise AssertionError(f"Invalid JPEG frame: {path}")
+            frame = (data[pos + 2], int.from_bytes(data[pos + 3:pos + 5], "big"),
+                     int.from_bytes(data[pos + 5:pos + 7], "big"))
+        pos += length
+    if frame != (8, 630, 1200):
+        raise AssertionError(f"Wrong AI OG JPEG precision/dimensions: {path}: {frame}")
 
 
 def metadata_errors(rel: Path, text: str) -> list[str]:

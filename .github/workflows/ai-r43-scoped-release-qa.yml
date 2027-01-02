@@ -1,0 +1,81 @@
+name: AI Systems R43 scoped release verification
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'ai-systems/index.html'
+      - 'ru/ai-systems/index.html'
+      - 'assets/ai-systems-r43/**'
+      - '.github/workflows/ai-r43-scoped-release-qa.yml'
+permissions:
+  contents: read
+jobs:
+  ai-r43-owner-approved:
+    # Independent non-deploy gate for the explicitly approved R43-only release.
+    # Existing historical workflows are unchanged except the versioned dispatch in deploy-pages.
+    if: github.head_ref == 'release/ai-r43-only'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Verify exact AI-only source and guard scope
+        run: |
+          python - <<'PY'
+          import hashlib, subprocess
+          base = 'aefedd2d64163830e524175f5aefe0242c612656'
+          products = {'ai-systems/index.html': 'a9f3261b5ccf73b945af712937ed34f72c530db552f267b2c8c5ec66591989b3', 'ru/ai-systems/index.html': 'dcf9eac19773b471fbcc0857756dcac8741783362d2a6c657b3f3b256422c582', 'assets/ai-systems-r43/core.webp': '3a626eb1399a127b51904d227c67f78690c3c7cc0fbe328305d547ed8ac67cbd', 'assets/ai-systems-r43/doors.webp': 'acff3f353bc28d66f5ed3e7f1a98c0edc8b4084552708ec7c512a61b1e7c55b1', 'assets/ai-systems-r43/gate-en-phases.webp': '18ea71aabd536e68ff4036e912b315611deb3d3f1f101d6e4e5ad3b8ddc784a7', 'assets/ai-systems-r43/gate-en.bin': '419874c42caf92b0026b5b10858f892b1fdd84b5cf02dd049078621261eb8bb8', 'assets/ai-systems-r43/gate-en.webp': 'd6bf584a81ea6885a10ef0c23084600b8f122a08f49608fc835cc1bb118b4054', 'assets/ai-systems-r43/gate-ru-phases.webp': '03f5b3d6ff330fb8a131d8bb2dd04eacf577cfad6529d6d95dd517a5e862ff9a', 'assets/ai-systems-r43/gate-ru.bin': 'b5b77d7d01e71c5e7244f569ed50c14d874d220f202e332ddc0928bf59f257ab', 'assets/ai-systems-r43/gate-ru.webp': '9c1828ac5e24943a1aa7e5c72a03b5e98e853749a365c5e37ce37a437987d9d4', 'assets/ai-systems-r43/gate.json': '095616dd1c6da993f552f9bed8d55dc7b8ae82fb56cc2e85ecc76909e227a6a1', 'assets/ai-systems-r43/studio.bin': '72b4075793523b6bfe1b20df4b6f0138383c05a14f1cc0521ed314ef968ca19f', 'assets/ai-systems-r43/systems.css': '53b7f563bc7905a8e59f51a4c608f3f6d434de3e1088c45fba4fc60bf22e3806', 'assets/ai-systems-r43/systems.js': '18ff5258184b18ea3470b0c6f2023e210414092cdbc9fbf1d96a5c15b99bb203', 'assets/ai-systems-r43/town.webp': '5660515079424bf24e4df75b794118973823ad795393226007a0646b5f41634a'}
+          guards = {'.github/workflows/deploy-pages.yml': '83a2208d4b8d358253a3759b64775b37e0280049335fec9d149087d876067478', 'scripts/validate-site-shell-r1.py': '5c0018cc46df8259f210b0eff1aab862ac83a4d9821a30ef48668906552a3b1b', 'scripts/validate-inner-r43-contract.py': '3be73379e3031539e3fb2b5b566cfa3c1d6ecefa560e6fad7dc7aa90f000f5a6', 'provenance/release-contracts/r43-branding-inner-only.json': 'b830304e588a9a2fe08171578e8444a18a615b290b936a42860bb6f72eda9ccb'}
+          workflow = '.github/workflows/ai-r43-scoped-release-qa.yml'
+          paths = set(subprocess.check_output(['git','diff','--name-only',base,'HEAD'],text=True).splitlines())
+          assert paths == set(products) | set(guards) | {workflow}, ('release scope mismatch',sorted(paths))
+          for path, expected in {**products, **guards}.items():
+              actual = hashlib.sha256(subprocess.check_output(['git','show','HEAD:'+path])).hexdigest()
+              assert actual == expected, (path,actual,expected)
+          print('Exactly 15 approved R43 product blobs + 4 explicit guard migration files + this non-deploy verification workflow; Home and Branding source untouched.')
+          PY
+      - name: Verify original Home Cube integrity
+        run: node scripts/verify-proai-cube-integrity-r2.mjs
+      - name: Build actual site with Jekyll
+        run: |
+          export GEM_HOME="$(ruby -e 'puts Gem.user_dir')"
+          export PATH="$GEM_HOME/bin:$PATH"
+          gem install --user-install jekyll -v 4.3.4 --no-document
+          gem install --user-install webrick --no-document
+          python scripts/apply-social-preview-defaults.py --mode source --root .
+          jekyll build --source . --destination _site
+          python scripts/apply-social-preview-defaults.py --mode site --root _site
+          python scripts/apply-social-preview-defaults.py --mode check --root _site
+      - name: Verify explicit R43 and original canonical editorial gates
+        run: |
+          python scripts/validate-site-shell-r1.py --source-root . --site-root _site --ai-profile r43-branding-inner-only
+          python scripts/validate-insights-v2-r1.py --source-root . --site-root _site
+      - name: Verify exact deployed Golden Footer contract
+        run: |
+          python - <<'PY'
+          from pathlib import Path
+          import re,textwrap
+          workflow=Path('.github/workflows/deploy-pages.yml').read_text(encoding='utf-8')
+          block=re.search(r"(?s)        run: \|\n          python - <<'PY'\n(.*?)\n          PY",workflow)
+          assert block, "canonical Golden Footer check missing"
+          exec(compile(textwrap.dedent(block.group(1)),"actual-deploy-golden-footer","exec"))
+          PY
+      - name: Verify original Home Technology integration
+        run: node scripts/qa/technology-r161-integrated-home.mjs
+      - name: Verify exact approved rendered R43 and unchanged Home / Branding
+        run: |
+          python - <<'PY'
+          from pathlib import Path
+          import hashlib
+          root=Path('_site')
+          routes={'index.html': '0d95e97d144ee242493d2f65e554539faf089b3cd0ac047e6500c0dc532477a7', 'ru/index.html': '4cd1868261e3f2a7519ca8b395079e2d05d2801f2323cd4d334bff1409d51d11', 'ai-systems/index.html': '1f442beff35b46579a23f4d5b3501dc2d080e69444ab56f11efdd5b46115ad01', 'ru/ai-systems/index.html': 'c12e226168b530b14e076784ebf65fd2c79b838a40360251cf5cd90a0d783609', 'websites-branding/index.html': '83ccd8e14dd3893019f256b2446fc2e97f2adaadaaefada0a44f30976440530d', 'ru/websites-branding/index.html': '7f48af6b997595d44c8b9ae2cbcb3a600ed0e186d1bbd26d012db3e9b67b5218'}
+          assets={'assets/ai-systems-r43/core.webp': '3a626eb1399a127b51904d227c67f78690c3c7cc0fbe328305d547ed8ac67cbd', 'assets/ai-systems-r43/doors.webp': 'acff3f353bc28d66f5ed3e7f1a98c0edc8b4084552708ec7c512a61b1e7c55b1', 'assets/ai-systems-r43/gate-en-phases.webp': '18ea71aabd536e68ff4036e912b315611deb3d3f1f101d6e4e5ad3b8ddc784a7', 'assets/ai-systems-r43/gate-en.bin': '419874c42caf92b0026b5b10858f892b1fdd84b5cf02dd049078621261eb8bb8', 'assets/ai-systems-r43/gate-en.webp': 'd6bf584a81ea6885a10ef0c23084600b8f122a08f49608fc835cc1bb118b4054', 'assets/ai-systems-r43/gate-ru-phases.webp': '03f5b3d6ff330fb8a131d8bb2dd04eacf577cfad6529d6d95dd517a5e862ff9a', 'assets/ai-systems-r43/gate-ru.bin': 'b5b77d7d01e71c5e7244f569ed50c14d874d220f202e332ddc0928bf59f257ab', 'assets/ai-systems-r43/gate-ru.webp': '9c1828ac5e24943a1aa7e5c72a03b5e98e853749a365c5e37ce37a437987d9d4', 'assets/ai-systems-r43/gate.json': '095616dd1c6da993f552f9bed8d55dc7b8ae82fb56cc2e85ecc76909e227a6a1', 'assets/ai-systems-r43/studio.bin': '72b4075793523b6bfe1b20df4b6f0138383c05a14f1cc0521ed314ef968ca19f', 'assets/ai-systems-r43/systems.css': '53b7f563bc7905a8e59f51a4c608f3f6d434de3e1088c45fba4fc60bf22e3806', 'assets/ai-systems-r43/systems.js': '18ff5258184b18ea3470b0c6f2023e210414092cdbc9fbf1d96a5c15b99bb203', 'assets/ai-systems-r43/town.webp': '5660515079424bf24e4df75b794118973823ad795393226007a0646b5f41634a'}
+          for route,expected in routes.items():
+              actual=hashlib.sha256((root/route).read_bytes().replace(b"\r\n", b"\n")).hexdigest()
+              assert actual==expected,(route,actual,expected)
+          for rel,expected in assets.items():
+              actual=hashlib.sha256((root/rel).read_bytes()).hexdigest()
+              assert actual==expected,(rel,actual,expected)
+          print('EN/RU Home and Branding byte-equivalent after newline normalization; exact R43 routes and 13 external assets.')
+          PY

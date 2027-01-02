@@ -7,6 +7,7 @@ import argparse
 import hashlib
 import json
 import re
+import runpy
 import sys
 from collections import Counter
 from html.parser import HTMLParser
@@ -525,13 +526,29 @@ def validate_ai_r42(route: str, html: str, site_root: Path) -> list[str]:
     return errors
 
 
-def validate_rendered_page(route: str, path: Path, site_root: Path) -> list[str]:
+# Explicit migration: original R42 validator stays the historical default.
+# Native P2.3/R43 has a separate, pinned contract selected only by release workflow.
+def _r43_contract():
+    return runpy.run_path(str(Path(__file__).with_name("validate-ai-r43-contract.py")))
+
+
+def validate_ai_r43(route: str, html: str, site_root: Path) -> list[str]:
+    return _r43_contract()["validate_rendered"](
+        route, html, site_root, AI42HTML, AI_R42_ASSET_SHA256, GOLDEN_STYLES
+    )
+
+
+def validate_rendered_page(route: str, path: Path, site_root: Path, ai_profile: str = "r42-g") -> list[str]:
     errors: list[str] = []
     if not path.is_file():
         return [f"{route}: отсутствует rendered index.html"]
 
     html = path.read_text(encoding="utf-8")
     if route in AI_R42_ROUTES:
+        if ai_profile == "native-p23-r43":
+            return validate_ai_r43(route, html, site_root)
+        if ai_profile != "r42-g":
+            return [f"{route}: unknown explicit AI release profile"]
         return validate_ai_r42(route, html, site_root)
     if route in WB_R94_ROUTES:
         return validate_wb_r94(route, html, site_root)
@@ -617,7 +634,7 @@ def validate_rendered_page(route: str, path: Path, site_root: Path) -> list[str]
     return errors
 
 
-def source_audit(source_root: Path) -> tuple[list[str], list[str]]:
+def source_audit(source_root: Path, ai_profile: str = "r42-g") -> tuple[list[str], list[str]]:
     errors: list[str] = []
     warnings: list[str] = []
 
@@ -631,10 +648,15 @@ def source_audit(source_root: Path) -> tuple[list[str], list[str]]:
     if footer_entry.is_file() and "footer-system/golden.html" not in footer_entry.read_text(encoding="utf-8"):
         errors.append("source: footer-system/footer.html не делегирует в canonical Golden component")
 
-    for route, expected_hash in AI_R42_SOURCE_SHA256.items():
-        path = route_file(source_root, route)
-        if not path.is_file() or hashlib.sha256(path.read_bytes()).hexdigest() != expected_hash:
-            errors.append(f"{route}: source no longer matches approved R42-G (update the versioned contract with the next approved release)")
+    if ai_profile == "r42-g":
+        for route, expected_hash in AI_R42_SOURCE_SHA256.items():
+            path = route_file(source_root, route)
+            if not path.is_file() or hashlib.sha256(path.read_bytes()).hexdigest() != expected_hash:
+                errors.append(f"{route}: source no longer matches approved R42-G (update the versioned contract with the next approved release)")
+    elif ai_profile == "native-p23-r43":
+        errors.extend(_r43_contract()["validate_source"](source_root, AI_R42_ASSET_SHA256, AI_R42_SOURCE_SHA256))
+    else:
+        errors.append("unknown explicit AI release profile")
 
     excluded_roots = {"_site", "_site-shell-r1", ".git", ".worktrees", "owner-preview"}
     for path in source_root.rglob("*.html"):
@@ -673,14 +695,15 @@ def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--source-root", type=Path, default=Path(__file__).resolve().parents[1])
     parser.add_argument("--site-root", type=Path, default=Path("_site"))
+    parser.add_argument("--ai-profile", choices=("r42-g", "native-p23-r43"), default="r42-g")
     args = parser.parse_args()
 
     source_root = args.source_root.resolve()
     site_root = args.site_root.resolve()
-    errors, warnings = source_audit(source_root)
+    errors, warnings = source_audit(source_root, args.ai_profile)
 
     for route in EXPECTED_INNER_ROUTES:
-        errors.extend(validate_rendered_page(route, route_file(site_root, route), site_root))
+        errors.extend(validate_rendered_page(route, route_file(site_root, route), site_root, args.ai_profile))
 
     rendered_inner = 0
     if site_root.is_dir():
@@ -689,7 +712,11 @@ def main() -> int:
                 text = path.read_text(encoding="utf-8", errors="replace")
                 if ("proai-inner-golden-r1" in text
                     or (path in [route_file(site_root, r) for r in WB_R94_ROUTES] and 'data-wb-release="r94"' in text)
-                    or (path in [route_file(site_root, r) for r in AI_R42_ROUTES] and 'id="motion-r42"' in text)):
+                    or (path in [route_file(site_root, r) for r in AI_R42_ROUTES] and (
+                        (args.ai_profile == "r42-g" and 'id="motion-r42"' in text)
+                        or (args.ai_profile == "native-p23-r43"
+                            and '/assets/ai-systems-r43/systems.js?v=p22' in text
+                            and '/assets/ai-systems-r43/systems.css?v=p22' in text)))):
                     rendered_inner += 1
             except OSError:
                 continue

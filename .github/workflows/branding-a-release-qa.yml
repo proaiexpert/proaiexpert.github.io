@@ -1,0 +1,80 @@
+name: Branding A scoped release verification
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'websites-branding/index.html'
+      - 'ru/websites-branding/index.html'
+      - 'assets/websites-branding-r94/**'
+      - '.github/workflows/branding-a-release-qa.yml'
+permissions:
+  contents: read
+jobs:
+  branding-owner-approved:
+    # This independent, non-deploy workflow concerns the one approved A release.
+    # Existing repository protection/workflows remain untouched for every PR.
+    if: github.head_ref == 'release/branding-a-only'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Prove exact Branding-only source scope
+        run: |
+          python - <<'PY'
+          import hashlib, subprocess
+          base = '08999eebbd04cc9e4a90c8026e89a62f1b20f59e'
+          products = {'websites-branding/index.html': 'de83e8f19fc540bd8208e8bc9c7cf938159a0bb0ba8d7e089bfb9fc1122b2d98', 'ru/websites-branding/index.html': 'bf622913b4bacca00c07360d0aada80098408ae051ff4b6dba8733558c468644', 'assets/websites-branding-r94/wb-r9/lumen.css': '5f2dd88cf3e4220dab53236735a37fc34c9a0daa8f91f84b57a1d8f1570a7afe', 'assets/websites-branding-r94/wb-r9/lumen.js': 'bc63169edc0f0f63cba9635993f3f081da15f53bb8a7c8943b8f06951fa7a9be', 'assets/websites-branding-r94/wb-r9/world.css': '1074024cd5bef15b2f00f62884ffbfe9a32da54600d7e8376ae1eef43c6cb062', 'assets/websites-branding-r94/wb-r9/world.js': 'ff090776676cec1a51c44ac23cead008abae3b640775bd3bbb98cc809a8f3417', 'assets/websites-branding-r94/wb-r9/three-worlds-menu.css': 'c33841ef3e4998f3f332dddaeb3df0ed048b4a61186de94b16678edfc4943a62'}
+          workflow = '.github/workflows/branding-a-release-qa.yml'
+          paths = set(subprocess.check_output(["git","diff","--name-only",base,"HEAD"], text=True).splitlines())
+          assert paths == set(products) | {workflow}, ("release scope mismatch", sorted(paths))
+          for path, expected in products.items():
+              actual = hashlib.sha256(subprocess.check_output(["git","show","HEAD:"+path])).hexdigest()
+              assert actual == expected, (path, actual, expected)
+          print("Branding-only source scope: exact seven approved product paths; Home and AI unchanged.")
+          PY
+      - name: Verify original Home Cube integrity
+        run: node scripts/verify-proai-cube-integrity-r2.mjs
+      - name: Build the actual site with Jekyll
+        run: |
+          export GEM_HOME="$(ruby -e 'puts Gem.user_dir')"
+          export PATH="$GEM_HOME/bin:$PATH"
+          gem install --user-install jekyll -v 4.3.4 --no-document
+          gem install --user-install webrick --no-document
+          python scripts/apply-social-preview-defaults.py --mode source --root .
+          jekyll build --source . --destination _site
+          python scripts/apply-social-preview-defaults.py --mode site --root _site
+          python scripts/apply-social-preview-defaults.py --mode check --root _site
+      - name: Verify canonical original Site Shell and editorial gates
+        run: |
+          python scripts/validate-site-shell-r1.py --source-root . --site-root _site
+          python scripts/validate-insights-v2-r1.py --source-root . --site-root _site
+      - name: Verify the existing Golden Footer contract
+        run: |
+          python - <<'PY'
+          from pathlib import Path
+          import re, textwrap
+          workflow=Path(".github/workflows/deploy-pages.yml").read_text(encoding="utf-8")
+          block=re.search(r"(?s)        run: \|\n          python - <<'PY'\n(.*?)\n          PY", workflow)
+          assert block, "canonical Golden Footer check missing"
+          exec(compile(textwrap.dedent(block.group(1)), "original-deploy-golden-footer", "exec"))
+          PY
+      - name: Verify original Home Technology integration
+        run: node scripts/qa/technology-r161-integrated-home.mjs
+      - name: Prove exact rendered approved pages and scoped assets
+        run: |
+          python - <<'PY'
+          from pathlib import Path
+          import hashlib
+          root=Path("_site")
+          routes={'index.html': '0d95e97d144ee242493d2f65e554539faf089b3cd0ac047e6500c0dc532477a7', 'ru/index.html': '4cd1868261e3f2a7519ca8b395079e2d05d2801f2323cd4d334bff1409d51d11', 'ai-systems/index.html': 'df23c8026b5d7929aba9f505ec3011ebd347b73d34ea6a0eb8911c3dbaa56d66', 'ru/ai-systems/index.html': '8a7e8640df3139552c05ee25ef1d948b0d16027d0e7534ad61be028b3aba4459', 'websites-branding/index.html': '83ccd8e14dd3893019f256b2446fc2e97f2adaadaaefada0a44f30976440530d', 'ru/websites-branding/index.html': '7f48af6b997595d44c8b9ae2cbcb3a600ed0e186d1bbd26d012db3e9b67b5218'}
+          assets={'assets/websites-branding-r94/hero/artwork.mjs': 'bd82dba35987af20340d90fcbfc4c7fc392fb0e1b56a52b4b9371efc9d21be65', 'assets/websites-branding-r94/hero/fold.mjs': 'b5691c74d0b807589098f84ec0d773249782d94417cad79d69206cebb28f55b4', 'assets/websites-branding-r94/hero/grain.webp': '93a4766d2cf8c7c98c1d95def7de1525b289cdb2c3419b6ccdcd6afbdb43ec4c', 'assets/websites-branding-r94/hero/instrument-sans-latin-wght-normal.woff2': '2ee17598a98d8a59e4df8152d015bec9ab8e4d5672cc0ab42bef806b568e3971', 'assets/websites-branding-r94/hero/inter-variable-cyrillic.woff2': 'aebf2ab4a4ce6810d73c1ac7be7cafb4e5ec4cee2d6db5fb3e09691747ec4bd6', 'assets/websites-branding-r94/hero/inter-variable-latin.woff2': 'c940764593d0fe5d596be327ca7558855e018039fb78509aa21921fd3644c3e4', 'assets/websites-branding-r94/hero/letterpress.mjs': '25c490bc1d565eb9cf42c9325a630ad62a7976299de15e87231c9d3e1b9c6c91', 'assets/websites-branding-r94/hero/phone-en.webp': '6fc2a3453ac4ee1af721ce705a6fb5376422b8bc49da489bbdcc5e0a9f69992a', 'assets/websites-branding-r94/hero/phone-ru.webp': '6d3151dc6981ff70052d79c44b097e2e6b7bd5173db675bd42e5399a1dd21691', 'assets/websites-branding-r94/hero/plate.webp': '41e956c1431fd90119cc686fa39e61d52487eeb48da728f883789f8ca18749e9', 'assets/websites-branding-r94/hero/proai-header-r111-static-cube-320.png': 'e481f62328d12b0cad271c5245acb014a4b98815515dc258ac02c854fa9014d3', 'assets/websites-branding-r94/hero/sequence.js': 'cce14d72cdef88a2fe9b992142952eeb5449e9710c5954fe4b5192294bb99f99', 'assets/websites-branding-r94/hero/spread-en.webp': '45f4be8cf2827520ca5daf69a1cee892c75cedddcb42f1608ca94dbbed2d9347', 'assets/websites-branding-r94/hero/spread-ru.webp': '5c119db70d3ed44220c8deb68e29fca8d8de64e3210592759a7de244f7c42993', 'assets/websites-branding-r94/hero/studio.css': 'e148455bfedb9d72a835c2672658b75f4bbf129ce2cc67c8e24e970dc22e6a6b', 'assets/websites-branding-r94/hero/THIRD-PARTY-NOTICES.txt': '1a87fa31c0cd51fbbe0d7a08269199ea6d46eb127f315991d6303d6d34850c53', 'assets/websites-branding-r94/hero/three.core.min.js': '4183cee05f0aa093682fdf551363a16bb20bd92b68e14f7576905f45c461ba82', 'assets/websites-branding-r94/hero/three.module.min.js': '852c06b9fe936cf8ebc2870c86370d1015c310b04de98cdfc07f4efaf6afd2af', 'assets/websites-branding-r94/hero/wide-en.webp': '23a5c00e938fa0dd1f8869e13a76f4b3537151aca7ae32b49979f23c1f92b52a', 'assets/websites-branding-r94/hero/wide-ru.webp': '5414e97134d596a73de2032f6563914da6cdf6568777d85ecfcfbfee3eae6379', 'assets/websites-branding-r94/hero/wordmark.css': '186c837c2509b28fedc7b1a59d6676a80a779f1b9bb752e50a0bf0f1b1b23341', 'assets/websites-branding-r94/wb-r9/alina-horb-about-approach-ua-desktop.webp': 'e76474d1e70795d5b764d9027f617b0791be72140fe5ffe5f9bda0c2ae952800', 'assets/websites-branding-r94/wb-r9/alina-horb-home-ua-mobile.webp': 'd4c69b7a262e3be6b0f54bffd16297a690e4b18e4a394a481dfa9389bed1aa3b', 'assets/websites-branding-r94/wb-r9/fs-en-02-request-v2-1120.webp': '366030725c69c11a8806d2bb37c2c2e67686ef29f3ebaccef36db8cc60fc1738', 'assets/websites-branding-r94/wb-r9/fs-en-04-materials-1120.webp': '19288ac5e618d4a5c10f0e1da6871561c62f5298509cd3b4b8f802523b7c87b3', 'assets/websites-branding-r94/wb-r9/fs-ru-02-request-v2-1120.webp': 'e9095b15a9950934a3726c37cd172c357204df8b66288c1b407ff54fe89f410b', 'assets/websites-branding-r94/wb-r9/fs-ru-04-materials-1120.webp': '6458b7252aecd3410c2ec2685766052daf71840e9d388aa0ddb10e807d7e37fd', 'assets/websites-branding-r94/wb-r9/impression.css': '39ead3b7adf6e395e71c2ceebcdbdb57c43e34730f88441550f9c008a29c251c', 'assets/websites-branding-r94/wb-r9/impression.js': '68237c6f28b11a51fc11a399dadd6b0df230f0d7061daba86552caa1d7ba73d0', 'assets/websites-branding-r94/wb-r9/light.js': 'babda267c0e77f2b362211055c587fce4701b41254f38b96f9931ae4ddeed802', 'assets/websites-branding-r94/wb-r9/lrp-01-homepage-hero-1120.webp': 'bcd76306b0984f7986b289a44ffbde3aad9ec83fc9ba789e7c457227ebed479c', 'assets/websites-branding-r94/wb-r9/lrp-02-photo-to-scope-960.webp': 'b7eed6a2e9d15c53475ed747152bd578be85c1058690e5e9a887559161a7fb23', 'assets/websites-branding-r94/wb-r9/lumen.css': '5f2dd88cf3e4220dab53236735a37fc34c9a0daa8f91f84b57a1d8f1570a7afe', 'assets/websites-branding-r94/wb-r9/lumen.js': 'bc63169edc0f0f63cba9635993f3f081da15f53bb8a7c8943b8f06951fa7a9be', 'assets/websites-branding-r94/wb-r9/lutum-0.webp': '5256c4ea0f72fb8ed5612fe272591bcf473d48da8598cb984ac8753084623501', 'assets/websites-branding-r94/wb-r9/lutum-1.webp': '9b5291bbc7f9a08f45163367d4cc07b4275070549d16520d980d0394e4ee519e', 'assets/websites-branding-r94/wb-r9/lutum-2.webp': '7d1275a5749ed7b133ad21dd89339b7056b1c6080185fcd5d9994ad4a5a3277a', 'assets/websites-branding-r94/wb-r9/plates.mjs': 'b971b1b85405eb4b3403ba3343fb57a4659681d6977742c02ba04d4cfe843e73', 'assets/websites-branding-r94/wb-r9/press.mjs': 'fbbf8345760896031cfee1ed2a254aadae95aecbd959932675fd74bafb516db4', 'assets/websites-branding-r94/wb-r9/scope.css': '222289b7949471771b837c0cf15e6d3502af21247a1151c090b5d962b4c58656', 'assets/websites-branding-r94/wb-r9/three-worlds-menu.css': 'c33841ef3e4998f3f332dddaeb3df0ed048b4a61186de94b16678edfc4943a62', 'assets/websites-branding-r94/wb-r9/world.css': '1074024cd5bef15b2f00f62884ffbfe9a32da54600d7e8376ae1eef43c6cb062', 'assets/websites-branding-r94/wb-r9/world.js': 'ff090776676cec1a51c44ac23cead008abae3b640775bd3bbb98cc809a8f3417'}
+          for path, expected in routes.items():
+              actual=hashlib.sha256((root/path).read_bytes().replace(b"\r\n",b"\n")).hexdigest()
+              assert actual==expected,(path,actual,expected)
+          for path, expected in assets.items():
+              actual=hashlib.sha256((root/path).read_bytes()).hexdigest()
+              assert actual==expected,(path,actual,expected)
+          print("Exact rendered Home and AI baseline pages, approved Branding EN/RU, and 43 Branding assets verified.")
+          PY

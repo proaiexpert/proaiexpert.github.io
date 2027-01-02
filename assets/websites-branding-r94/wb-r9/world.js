@@ -126,13 +126,39 @@ else window.addEventListener('resize',setSizes);
 // A real, local DOM interface. Visual state never changes the visitor's selection.
 const shop=$('.shop'),modes=list('.modes button'),resize=$('.resize'),items=list('.variants button');
 const display=list('.display img'),basket=$('.basket'),listView=$('#picked'),saved=new Set(),save=$('.save-piece'),notice=$('#notice');
-let manual=false,previewTimer=0;
+const product=shop.querySelector('.display');
+let manual=false,previewTimer=0,shown=false;
+function cancelReveal(){
+ clearTimeout(previewTimer);
+ previewTimer=0
+}
+// Count one continuous look at the product, not the edge of the catalogue.
+// A completed reveal can replay only after the whole shop has left the screen.
+function previewVisible(){
+ const v=window.visualViewport,top=v?.offsetTop||0,h=v?.height||innerHeight;
+ const rect=shop.getBoundingClientRect();
+ if(shown&&(rect.bottom<top-32||rect.top>top+h+32)){
+  shown=false;wire(0)
+ }
+ const box=product.getBoundingClientRect();
+ const visible=Math.min(box.bottom,top+h)-Math.max(box.top,top);
+ return !shown&&box.height>0&&visible>=.68*Math.min(h,box.height)
+}
+function syncPreview(){
+ if(manual||reduced.matches||document.hidden||nav.open||viewer.open)return cancelReveal();
+ if(!previewVisible())return cancelReveal();
+ if(!previewTimer)previewTimer=setTimeout(()=>{
+  previewTimer=0;
+  if(!manual&&!reduced.matches&&!document.hidden&&!nav.open&&!viewer.open&&previewVisible()){
+   shown=true;wire(1)
+  }
+ },1050)
+}
 function wire(i){
  shop.dataset.wire=String(i===0);press(modes,i)
 }
 function chooseView(i){
- manual=true;
- clearTimeout(previewTimer);
+ manual=true;cancelReveal();
  wire(i)
 }
 choose(modes,chooseView);
@@ -184,18 +210,59 @@ const stopPreview=()=>{if(!manual)chooseView(1)};
 for(const event of ['click','focusin']){
  shop.addEventListener(event,stopPreview,{once:true,capture:true})
 }
-reduced.addEventListener('change',()=>{if(reduced.matches&&!manual){clearTimeout(previewTimer);wire(1)}});
+reduced.addEventListener('change',()=>{
+ cancelReveal();
+ if(!manual){shown=reduced.matches;wire(shown?1:0);schedule()}
+});
 for(const value of [document.title,$('link[rel="canonical"]').href,'hreflang · '+list('link[hreflang]').map(l=>l.hreflang).join(' / ')]){
  const line=document.createElement('div');line.textContent=value;$('#seo').appendChild(line)
 }
 const index=list('.index button'),studies=list('.feature');
-choose(index,i=>{press(index,i);hideOthers(studies,i)});
+// All uses of a vase share one original URL. Decode the actual DOM images,
+// including the hidden variants, instead of relying on lazy loading after a tap.
+const requested=new WeakSet();
+function preparePhoto(img){
+ if(requested.has(img))return;
+ requested.add(img);
+ img.loading='eager';
+ function ready(){
+  if(img.naturalWidth){img.dataset.decoded='';delete img.dataset.mediaFailed}
+  else if(img.complete)img.dataset.mediaFailed='';
+ }
+ img.addEventListener('error',ready,{once:true});
+ if(img.decode)img.decode().then(ready,()=>{
+  if(img.complete)ready();else img.addEventListener('load',ready,{once:true})
+ });
+ else if(img.complete)ready();
+ else img.addEventListener('load',ready,{once:true});
+}
+list('.ceramic img,.display img,.variants img').forEach(preparePhoto);
+function prepareCase(study){
+ study.querySelectorAll('.case-visual img').forEach(img=>{
+  img.fetchPriority='high';
+  preparePhoto(img);
+ })
+}
+choose(index,i=>{prepareCase(studies[i]);press(index,i);hideOthers(studies,i)});
+if('IntersectionObserver' in window){
+ const approaching=new IntersectionObserver(entries=>{
+  if(!entries.some(entry=>entry.isIntersecting))return;
+  approaching.disconnect();
+  prepareCase(studies.find(study=>!study.hidden));
+ },{rootMargin:'0px 0px 2000px'});
+ // Start the selected pair as the pavilion approaches, including fast jumps.
+ approaching.observe($('#lumen'));
+ approaching.observe($('#after-click'));
+ approaching.observe($('#work'));
+}else prepareCase(studies[0]);
 const viewer=$('#viewer'),shots=list('.shot-primary,.shot-detail'),preview=viewer.querySelector('img');
+preview.onload=()=>preview.style.removeProperty('content');
 let slide=0;
 function see(index){
   // Stay within this project while switching between context and detail.
   slide=index;
   const source=shots[index].querySelector('img');
+  preview.style.content=source.naturalWidth?'':getComputedStyle(source).getPropertyValue('--media-preview');
   preview.src=source.src;preview.alt=source.alt;
   viewer.querySelector('p').textContent=shots[index].closest('article').querySelector('h3').textContent+' · '+source.alt;
   viewer.querySelector('.compare').textContent=index%2?t('Общий вид','Overview'):t('Деталь','Detail');
@@ -242,6 +309,7 @@ reduced.addEventListener('change',()=>{
 let scheduled=0,reading=-1;
 function follow(){
  scheduled=0;const h=innerHeight;
+ syncPreview();
  const idx=roots.reduce((n,el,i)=>el.getBoundingClientRect().top<=h*.42?i:n,0);
  if(idx!==reading){
   reading=idx;
@@ -259,23 +327,22 @@ function follow(){
  }
 }
 const schedule=()=>{if(!scheduled)scheduled=requestAnimationFrame(follow)};
+if(!reduced.matches)wire(0);
+const overlays=new MutationObserver(syncPreview);
+for(const dialog of [nav,viewer])overlays.observe(dialog,{attributes:true,attributeFilter:['open']});
+document.addEventListener('visibilitychange',syncPreview);
+window.visualViewport?.addEventListener('resize',schedule,{passive:true});
+if('ResizeObserver' in window)new ResizeObserver(schedule).observe(product);
 addEventListener('scroll',schedule,{passive:true});addEventListener('resize',schedule);follow();
 if('IntersectionObserver' in window){
- // Pre-stage the wireframe below the fold. Never replace a site the visitor is using.
- const staged=!manual&&!reduced.matches&&shop.getBoundingClientRect().top>=innerHeight;
- if(staged)wire(0);
  const io=new IntersectionObserver(entries=>entries.forEach(entry=>{
   if(!entry.isIntersecting)return;
   const element=entry.target;
   const visibleHeight=Math.min(innerHeight,entry.boundingClientRect.height);
-  if(entry.intersectionRect.height<visibleHeight*(element===shop ? .72 : .18))return;
+  if(entry.intersectionRect.height<visibleHeight*.18)return;
   io.unobserve(element);element.classList.add('seen');
-  if(element!==shop||manual||reduced.matches||!staged)return;
-  previewTimer=setTimeout(()=>{
-   if(!manual)wire(1)
-  },880)
  }),{threshold:[0,.1,.18,.28,.42,.55,.65,.72,.82,.97]});
- for(const el of [...list('.wrap,.voices,.bench,.checks,.case-visual,.case-desc'),shop])io.observe(el);
+ for(const el of list('.wrap,.voices,.bench,.checks,.case-visual,.case-desc'))io.observe(el);
  document.documentElement.classList.add('watch')
 }
 })();

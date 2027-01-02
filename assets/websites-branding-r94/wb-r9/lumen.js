@@ -13,7 +13,7 @@
   const clamp = n => Math.max(0, Math.min(1, n));
   const label = minutes => [Math.floor(minutes/60),minutes%60].map(n=>String(n).padStart(2,'0')).join(':');
   let minutes = Number(time.value), reveal = Number(exposure.value), start = .37, span = .539;
-  let ratio = 0, active = false, prepared = false, intro = 0, gesture;
+  let ratio = 0, nearby = false, active = false, prepared = false, intro = 0, gesture;
   let untouched = true;
 
   // Clip the drawing, leaving a clean, unbroken view at either endpoint.
@@ -40,7 +40,7 @@
     intro = 0;
   }
   function enter() {
-    if (!prepared || !active || !untouched || !touch.matches || reduced.matches) return;
+    if (!prepared || !active || !ratio || !untouched || !touch.matches || reduced.matches) return;
     // The roof and waterline both need to have entered the frame.
     const box = view.getBoundingClientRect();
     if (box.top + .71*box.height > innerHeight || box.top + .35*box.height < 0) return;
@@ -127,10 +127,10 @@
     } catch (_) { fallback(); }
   }
   function visibility() {
-    const visible = ratio > 0 && !document.hidden;
+    const visible = (ratio > 0 || nearby) && !document.hidden;
     if (active === visible) return enter();
     active = visible;
-    if (active) { schedule(); enter(); return; }
+    if (active) { schedule(!prepared && canWork); enter(); return; }
     clearTimeout(settle);
     cancelAnimationFrame(raf);
     raf = 0;
@@ -239,8 +239,15 @@
   if ('ResizeObserver' in window) new ResizeObserver(measure).observe(view);
   else window.addEventListener('resize',measure);
   if ('IntersectionObserver' in window) {
+    // Paint the two aligned surfaces before entry. Only the viewport observer
+    // can start the reveal, so a fast pass never consumes the introduction.
+    if (canWork) new IntersectionObserver(([entry])=>{
+      nearby = entry.isIntersecting && !prepared;
+      visibility();
+    },{rootMargin:'0px 0px 2600px'}).observe(view);
     new IntersectionObserver(([entry])=>{
       ratio = entry.intersectionRatio;
+      if (ratio > 0) nearby = false;
       visibility();
     },{threshold:[0,.01,.38,.55,.65,.72,.78,.86,.95]}).observe(view);
   } else { ratio = 1; visibility(); }

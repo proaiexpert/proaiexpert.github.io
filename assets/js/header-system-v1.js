@@ -72,6 +72,7 @@
       headerInteractionHold = true;
       releaseHeaderGuard();
       revealHeader();
+      if (document.body.classList.contains('proai-golden-r12')) toggle.focus({ preventScroll: true });
     }
     resetAutoHide({ reveal: open });
     if (!open) window.requestAnimationFrame(requestScrollSync);
@@ -80,6 +81,15 @@
   toggle.addEventListener('click', () => setOpen(toggle.getAttribute('aria-expanded') !== 'true'));
   nav.addEventListener('click', (event) => { if (event.target.closest('a')) setOpen(false); });
   document.addEventListener('keydown', (event) => {
+    // The expanded Home navigation precedes its close button in DOM order.
+    if (event.key === 'Tab' && isMenuOpen() && document.body.classList.contains('proai-golden-r12')) {
+      const items = [...header.querySelectorAll('a[href],button')].filter(el => el.getClientRects().length);
+      const edge = event.shiftKey ? 0 : items.length - 1;
+      if (document.activeElement === items[edge]) {
+        event.preventDefault();
+        items[event.shiftKey ? items.length - 1 : 0].focus();
+      }
+    }
     if (event.key === 'Escape' && toggle.getAttribute('aria-expanded') === 'true') {
       setOpen(false);
       toggle.focus();

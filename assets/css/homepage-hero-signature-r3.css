@@ -285,8 +285,23 @@ body.lang-ru #hero .proai-hero-title {
   z-index: 1;
   width: 100%;
   aspect-ratio: 1;
+  background: url("/assets/models/proai-cube/first-frame.webp") center / contain no-repeat;
   overflow: visible;
   isolation: isolate;
+}
+
+#hero .proai-cube-intro {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  touch-action: pan-y pinch-zoom;
+}
+
+#hero [data-cube-mounted="true"] .proai-cube-intro { pointer-events: none; }
+@media (prefers-reduced-motion: reduce) {
+  #hero .proai-cube-intro { display: none; }
 }
 
 #hero .proai-hero-cube-mount {
@@ -388,15 +403,6 @@ body.lang-ru #hero .proai-hero-title {
     justify-self: auto;
   }
 
-  #hero .proai-hero-object-slot[data-cube-mounted="false"] {
-    min-height: 88px;
-    aspect-ratio: auto;
-  }
-
-  #hero .proai-hero-object-slot[data-cube-mounted="true"] {
-    min-height: 0;
-    aspect-ratio: 1;
-  }
 }
 
 @media (max-width: 640px) {
@@ -543,6 +549,91 @@ body.lang-ru #hero .proai-hero-title {
   }
 }
 
+/* A short phone in landscape still needs room for both actions.
+   The em bounds leave the stacked flow in place for larger default type. */
+@media (orientation: landscape) and (min-width: 46em) and (max-width: 1000px)
+    and (min-height: 22.5em) and (max-height: 540px) {
+  #hero {
+    padding: calc(72px + env(safe-area-inset-top)) 0 max(12px, env(safe-area-inset-bottom));
+  }
+
+  #hero .hero-content {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) min(36vw, 78svh);
+    align-items: center;
+    column-gap: clamp(16px, 2.5vw, 24px);
+    padding-left: max(3vw, env(safe-area-inset-left));
+    padding-right: max(3vw, env(safe-area-inset-right));
+  }
+
+  #hero .hero-label { margin-bottom: .75rem; }
+  #hero .proai-hero-title,
+  body.lang-ru #hero .proai-hero-title {
+    font-size: clamp(2rem, 4.2vw, 2.65rem);
+    line-height: 1.02;
+  }
+
+  #hero .proai-hero-support {
+    margin-top: .72rem;
+    font-size: .9375rem;
+    line-height: 1.4;
+  }
+
+  #hero .hero-cta-group.proai-hero-actions {
+    margin-top: .84rem;
+    flex-wrap: wrap;
+    gap: .5rem .94rem;
+  }
+
+  #hero .hero-visual.proai-hero-object-region { width: 100%; }
+}
+
+/* P2.3: Chrome's iPhone landscape controls can leave only 697 x 316 CSS px.
+   Extend the side-by-side composition only below the established P2.2
+   breakpoint. Keep readable typography and native flow if the content grows. */
+@media (orientation: landscape) and (min-width: 40em) and (max-width: 45.999em)
+    and (min-height: 19em) and (max-height: 540px),
+       (orientation: landscape) and (min-width: 46em) and (max-width: 1000px)
+    and (min-height: 19em) and (max-height: 22.499em) {
+  #hero {
+    min-height: 100svh;
+    padding: calc(68px + env(safe-area-inset-top)) 0 max(10px, env(safe-area-inset-bottom));
+  }
+
+  #hero .hero-content {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) min(34vw, 72svh);
+    align-items: center;
+    column-gap: clamp(12px, 2.1vw, 24px);
+    padding-left: max(3vw, env(safe-area-inset-left));
+    padding-right: max(3vw, env(safe-area-inset-right));
+  }
+
+  #hero .hero-label { margin-bottom: .55rem; }
+  #hero .proai-hero-title,
+  body.lang-ru #hero .proai-hero-title {
+    font-size: clamp(1.875rem, 4.2vw, 2.65rem);
+    line-height: 1.02;
+  }
+
+  #hero .proai-hero-support {
+    margin-top: .55rem;
+    font-size: .9375rem;
+    line-height: 1.34;
+  }
+
+  body.proai-golden-r12 #hero .hero-content .hero-cta-group.proai-hero-actions {
+    width: 100%;
+    flex-direction: row;
+    align-items: center;
+    margin-top: .58rem;
+    flex-wrap: wrap;
+    gap: .42rem .8rem;
+  }
+
+  #hero .hero-visual.proai-hero-object-region { width: 100%; }
+}
+
 @media (prefers-reduced-motion: reduce) {
   #hero .proai-hero-cta,
   #hero .proai-hero-cta--secondary span,
@@ -556,3 +647,11 @@ body.lang-ru #hero .proai-hero-title {
     transform: none;
   }
 }
+
+/* Private preview transport adaptation only; original geometry and scrolling unchanged. */
+#hero .proai-cube-intro-fallback { position:absolute; inset:0; width:100%; height:100%; object-fit:contain; pointer-events:none; visibility:hidden; }
+#hero [data-preview-fallback="true"] .proai-cube-intro-fallback { visibility:visible; }
+#hero .proai-cube-intro { opacity:0; }
+#hero [data-preview-video="true"] .proai-cube-intro { opacity:1; }
+#hero [data-cube-mounted="true"] .proai-cube-intro-fallback, #hero [data-cube-mounted="true"] .proai-cube-intro { visibility:hidden; }
+@media (prefers-reduced-motion: reduce) {#hero .proai-cube-intro-fallback,#hero .proai-cube-intro { display:none; }}

@@ -3,10 +3,15 @@
  * No npm install: use the same Python 3 standard library already present in the
  * social-preview source step to parse actual elements (not comments or strings). */
 import {spawnSync} from 'node:child_process';
+const args=process.argv.slice(2);
+if(args.length && (args.length!==2 || args[0]!=='--profile' || args[1]!=='native-p23-r43')) {
+  console.error('Unknown Technology release profile');process.exit(1);
+}
+const activeProfile=args.length?args[1]:'r73-legacy';
 const run=spawnSync('python3',['-c',String.raw`
 from html.parser import HTMLParser
 from pathlib import Path
-import json,re,struct,sys
+import json,re,struct,sys,hashlib
 
 ROOT=Path('_site')
 REPORT=Path('r161-production-integration-evidence/results.json')
@@ -59,7 +64,22 @@ assert_file(logo.lstrip('/'))
 for rev in ('1-5-1','1-6-1'):
     for ext in ('css','js'):assert_file('assets/'+ext+'/home-technology-fold-flow-r'+rev+'.'+ext)
 base='assets/tech-a/'
+profile=sys.argv[1]
+controller='/assets/tech-a/assembly.js?v=7.1'
 styles=assert_file(base+'assembly.css').decode(); script=assert_file(base+'assembly.js').decode()
+if profile=='native-p23-r43':
+    raw=Path('provenance/release-contracts/native-p23-r43.json').read_bytes()
+    pin='8f3b2a3a80d5ec24ba9cf316a38925c99c85f0bec431cfdb5cdbb00bdc05fe15'
+    check(common,'assets','native-p23-profile-digest',hashlib.sha256(raw.replace(b'\r\n',b'\n')).hexdigest()==pin)
+    doc=json.loads(raw)
+    check(common,'assets','native-p23-profile-identity',doc.get('release_id')=='native-p23-r43' and doc.get('approved_candidate_commit')=='0f78eeaf58c6eedfbe6ff845af16bb63eae3fa6a')
+    tech=doc['technology']
+    check(common,'assets','native-p23-controller-version',tech['historical_controller']==controller and tech['reviewed_controller']=='/assets/tech-a/assembly.js?v=p2-decode')
+    controller=tech['reviewed_controller']
+    for rel,hashes in tech['asset_hashes'].items():
+        check(common,'assets','native-p23-exact '+rel,(ROOT/rel).is_file() and hashlib.sha256((ROOT/rel).read_bytes()).hexdigest() in hashes)
+elif profile!='r73-legacy':
+    raise ValueError('unknown Technology release profile')
 assert_file(base+'relay-view.js')
 glb=assert_file(base+'relay.glb')
 check(common,'assets','glb2-valid-length',len(glb)>=20 and glb[:4]==b'glTF' and struct.unpack_from('<II',glb,4)==(2,len(glb)))
@@ -169,7 +189,7 @@ for lang,page in (('en','index.html'),('ru','ru/index.html')):
     techcss=[n for n in css if n.a.get('href','').split('?')[0]=='/assets/tech-a/assembly.css']
     techjs=[n for n in scripts if n.a['src'].split('?')[0]=='/assets/tech-a/assembly.js']
     ok('one-active-stylesheet',len(techcss)==1 and techcss[0].a['href']=='/assets/tech-a/assembly.css?v=7.2')
-    ok('one-deferred-controller',len(techjs)==1 and techjs[0].a['src']=='/assets/tech-a/assembly.js?v=7.1' and 'defer' in techjs[0].a)
+    ok('one-deferred-controller',len(techjs)==1 and techjs[0].a['src']==controller and 'defer' in techjs[0].a)
     ok('no-obsolete-assets',not any(old.search(n.a.get('href','') or n.a.get('src','')) for n in css+scripts))
     ok('no-obsolete-markup',not doc.find(attr='data-home-tech-fold-flow') and not doc.find(attr='data-ff-panel'))
     ok('no-uncompiled-includes',not re.search(r'{[%{][^\n}]*?(?:home-technology-fold-flow|homepage-technology-assembly|include\b)',html))
@@ -224,6 +244,6 @@ result['pass']=result.pop('pass_')
 REPORT.write_text(json.dumps(result,ensure_ascii=False,indent=2))
 print('TECH_R73_COMPILED_HOMEPAGE '+json.dumps(dict(version='R7.3',languages=len(cases),assertions=len(common)+sum(len(c['checks']) for c in cases),errors=errors),ensure_ascii=False))
 sys.exit(int(bool(errors)))
-`],{stdio:'inherit'});
+`,activeProfile],{stdio:'inherit'});
 if(run.error)console.error(run.error.message);
 process.exitCode=run.status??1;

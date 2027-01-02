@@ -1,30 +1,46 @@
 (function(){
  'use strict';
  const sec=document.querySelector('[data-a-local]'); if (!sec) return;
- const track=sec.querySelector('.pa-a-track'),frame=sec.querySelector('.pa-a-sticky'),view=sec.querySelector('.pa-a-viewport'),poster=sec.querySelector('.pa-a-poster'),
+ const track=sec.querySelector('.pa-a-track'),frame=sec.querySelector('.pa-a-sticky'),view=sec.querySelector('.pa-a-viewport'),
  steps=[...sec.querySelectorAll('[data-a-step]')],marks=[...sec.querySelectorAll('.pa-a-index li')],motion=matchMedia('(prefers-reduced-motion: reduce)');
+ let poster=sec.querySelector('.pa-a-poster');
  const entry=document.currentScript.src,where=n=>new URL(n,entry).href;
  let initialized=false,near=false,ready=false,loading=false,renderer=null,frameId=0,last=-1,p=0,aim=0,lastTick=0,phase=-1,allow3D=true,failTimer=0,generation=0,underLoad=false,slowFrames=0;
  const controls=[...sec.querySelectorAll('[data-a-go]')];
- let sample=-1, inTrack=false,land=window.innerWidth>window.innerHeight;const warmed=new Set();
+ let sample=-1, inTrack=false,land=window.innerWidth>window.innerHeight;const warmed=new Map();let committed=0,requestId=0;
  const limited=n=>Math.max(0,Math.min(1,n));
  const stop=()=>{if(frameId)cancelAnimationFrame(frameId);frameId=0;underLoad=false;lastTick=0;slowFrames=0};
  function imageURL(i){return where('pose'+i+(view.clientWidth<485?'-sm':'')+'.webp?v=7')}
- function flat(v){
-   const data=!!navigator.connection?.saveData;
-   const n=Math.round(v*(data?4:20)),tag=data?'s'+n:n;
-   if(tag===sample)return; sample=tag;
-   const url=i=>data?imageURL(i):where('scrub/'+String(i).padStart(2,'0')+'.webp?v=7.1');
-   const src=url(n);if(poster.src!==src){poster.srcset='';poster.src=src}
-   // Warm only adjoining poses; low-data clients stay on the original five references.
-   if(!data && typeof Image!=='undefined')for(const i of [n+1,n-1,n+2,n-2]){
-     if(i<0||i>20||warmed.has(i))continue;warmed.add(i);const image=new Image();image.decoding='async';image.src=url(i)
-   }
- }
- function present(v){
+ function commitPhase(v){
    const k=Math.min(3,Math.floor(v*4));
    if(k!==phase){phase=k;sec.dataset.aPhase=String(k+1);steps.forEach((el,j)=>{el.classList.toggle('is-now',j===k);el.setAttribute('aria-hidden',String(j!==k))});marks.forEach((el,j)=>el.classList.toggle('is-now',j===k));controls.forEach((el,j)=>{if(j===k)el.setAttribute('aria-current','step');else el.removeAttribute('aria-current')})}
-   if(!(renderer&&ready)&&near){flat(v)}
+ }
+ function warm(src){
+   if(warmed.has(src))return warmed.get(src);
+   const image=new Image();image.decoding='async';image.src=src;
+   const loaded=image.decode().then(()=>{if(!image.naturalWidth)throw new Error('empty pose');return image}).catch(e=>{warmed.delete(src);throw e});
+   warmed.set(src,loaded);return loaded;
+ }
+ function flat(v){
+   const data=!!navigator.connection?.saveData, count=data?4:20;
+   const n=Math.round(v*count);
+   const url=i=>data?imageURL(i):where('scrub/'+String(i).padStart(2,'0')+'.webp?v=7.1');
+   const src=url(n);if(src===sample)return;sample=src;
+   const id=++requestId;
+   // Request the target first. Keep the last decoded frame and its caption until
+   // the latest target has decoded. A reverse swipe invalidates older requests.
+   warm(src).then(image=>{
+     if(id!==requestId||!initialized||!near||renderer&&ready)return;
+     for(const attr of [...poster.attributes])if(!['src','srcset','sizes','loading','decoding','style'].includes(attr.name))image.setAttribute(attr.name,attr.value);
+     poster.replaceWith(image);poster=image;poster.hidden=false;poster.style.opacity='';
+     committed=n/count;commitPhase(committed);
+   }).catch(()=>{if(id===requestId)sample=-1});
+   // Warm adjacent frames in both directions, including the initial reference.
+   for(const i of data?[0,n+1,n-1]:[0,n+1,n-1,n+2,n-2])if(i>=0&&i<=count)warm(url(i)).catch(()=>{});
+ }
+ function present(v){
+   if(renderer&&ready)commitPhase(v);
+   else if(near){commitPhase(committed);flat(v)}
  }
  function progress(){
   if(!initialized)return;
@@ -61,7 +77,7 @@
  }
  function downgrade(){
   generation++;clearTimeout(failTimer);stop();allow3D=false;loading=false;ready=false;try{renderer?.dispose()}catch{}renderer=null;
-  view.querySelector('canvas')?.remove();poster.hidden=false;poster.style.opacity='';sec.dataset.aRenderer='images';if(initialized)present(aim)
+  view.querySelector('canvas')?.remove();poster.hidden=false;poster.style.opacity='';sample=-1;commitPhase(committed);sec.dataset.aRenderer='images';if(initialized)present(aim)
  }
  async function start3D(){
   if(!allow3D||ready||loading||!initialized||document.hidden)return;
@@ -76,12 +92,12 @@
    if(!initialized||attempt!==generation)return;
    const r=await m.make(view,where('relay.glb'),()=>{if(attempt===generation)downgrade()});
    if(!initialized||attempt!==generation){r.dispose();return} clearTimeout(failTimer);
-   renderer=r;progress();last=p=aim;present(aim);renderer.draw(p);ready=true;loading=false;sec.dataset.aRenderer='webgl';
+   renderer=r;progress();last=p=aim;renderer.draw(p);ready=true;loading=false;requestId++;sample=-1;commitPhase(aim);sec.dataset.aRenderer='webgl';
    // Poster is retained behind the real canvas until its first rendered frame.
    poster.style.opacity='0';
   }catch(e){if(attempt===generation)downgrade()}
  }
- function nearby(isNear){near=isNear;if(near&&initialized){schedule();start3D()}else stop()}
+ function nearby(isNear){near=isNear;if(near&&initialized){schedule();start3D()}else{requestId++;sample=-1;stop()}}
  function resized(){if(renderer&&ready)renderer.resize();last=-1;lastTick=0;schedule()}
  function stillImages(){
  for(const im of sec.querySelectorAll('[data-a-src]')){if(!im.getAttribute('src')){im.srcset=im.dataset.aSrc.replace('.webp','-sm.webp')+' 600w, '+im.dataset.aSrc+' 1040w';im.sizes='(max-width: 700px) 90vw, 37vw';im.src=im.dataset.aSrc}}
@@ -92,7 +108,7 @@
   if(!wanted){stillImages();sec.dataset.aRenderer='stills'}
   if(wanted===initialized)return;initialized=wanted;sec.classList.toggle('pa-a-live',wanted);
   if(wanted){sec.dataset.aRenderer='images';phase=-1;last=-1;progress();p=aim;present(aim);if(near){schedule();start3D()}}
-  else{generation++;clearTimeout(failTimer);loading=false;stop();poster.style.opacity='';if(renderer){renderer.dispose();renderer=null}ready=false;steps.forEach(e=>e.removeAttribute('aria-hidden'));sec.dataset.aRenderer='stills'}
+  else{generation++;requestId++;sample=-1;clearTimeout(failTimer);loading=false;stop();poster.style.opacity='';if(renderer){renderer.dispose();renderer=null}ready=false;steps.forEach(e=>e.removeAttribute('aria-hidden'));sec.dataset.aRenderer='stills'}
  }
  function jump(v){
    if(!initialized)return;

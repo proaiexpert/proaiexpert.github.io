@@ -193,6 +193,18 @@
 
   function setPortraitWings(section,s,enabled){
     if(enabled&&!s.portraitWings){
+      // Outside the two clipped faces, the service names can span the hinge.
+      var rail=document.createElement('div');
+      rail.className='tw-r5__handoff';
+      rail.setAttribute('aria-hidden','true');
+      var ru=document.documentElement.lang==='ru';
+      [ru?'AI-системы':'AI Systems',ru?'Сайты и брендинг':'Websites & Branding'].forEach(function(label){
+        var name=document.createElement('span');
+        name.textContent=label;
+        rail.appendChild(name);
+      });
+      section.querySelector('[data-tw-viewport]').appendChild(rail);
+      s.handoff=rail;
       s.portraitWings=['ai','web'].map(function(world){
         var face=section.querySelector('[data-tw-world="'+world+'"]');
         if(!face)return null;
@@ -212,6 +224,8 @@
         wing.parentNode.insertBefore(face,wing);
         wing.remove();
       });
+      s.handoff.remove();
+      s.handoff=null;
       s.portraitWings=null;
     }
     if(s.poseRaf){window.cancelAnimationFrame(s.poseRaf);s.poseRaf=0;}
@@ -255,8 +269,8 @@
     /* Pure visual writes; zero layout reads in this path. */
     if(s.portraitMotion){
       renderPortraitWings(s,p,ai,web,fold,g);
-      // Finish each text fade before the shared blade enters its reading
-      // column. The stationary two-world labels remain readable throughout.
+      // A reversible reading cue follows the same physical progress as the fold.
+      s.handoff.style.opacity=smoothstep((Math.min(p,1-p)-.12)/.1).toFixed(3);
       g.aiContent=1-smoothstep((p-.08)/.22);
       g.webContent=smoothstep((p-.70)/.22);
       g.aiInscription=.92*g.aiContent;

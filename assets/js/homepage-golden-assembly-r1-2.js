@@ -31,6 +31,84 @@
     insights.classList.add('is-visible');
   }
 
+  // On a phone rotation, a former portrait scroll offset can hide the now
+  // fully visible landscape Hero behind the fixed header. Restore its top
+  // only on that orientation transition and only if the reader was in Hero.
+  // A gesture cancels the pending restoration; all other scroll remains native.
+  const hero = document.getElementById('hero');
+  if (hero && typeof matchMedia === 'function') {
+    const heroContent = hero.querySelector('.hero-content');
+    const portrait = matchMedia('(orientation: portrait)');
+    const compact = matchMedia('(orientation: landscape) and (min-width: 40em) and (max-width: 1000px) and (min-height: 19em) and (max-height: 540px)');
+    let wasInHero = false;
+    let pendingRotation = 0;
+    let token = 0;
+
+    function rememberPortraitPosition() {
+      if (!portrait.matches) return;
+      const rect = hero.getBoundingClientRect();
+      const headerHeight = document.querySelector('.site-header')?.getBoundingClientRect().height || 0;
+      // Include the text below the header, not the next section at the fold.
+      wasInHero = rect.top <= 1 && rect.bottom > headerHeight + 1;
+    }
+
+    function cancelRotation() {
+      if (pendingRotation) {
+        cancelAnimationFrame(pendingRotation);
+        pendingRotation = 0;
+      }
+      token++;
+    }
+
+    function orientationChanged(event) {
+      cancelRotation();
+      if (event.matches) {
+        rememberPortraitPosition();
+        return;
+      }
+      const enteredFromHero = wasInHero;
+      wasInHero = false;
+      // Initial landscape loads and ordinary resizes do not enter here.
+      if (!enteredFromHero || !heroContent || !matchMedia('(hover: none) and (pointer: coarse)').matches) return;
+      const ownToken = token;
+      const deadline = performance.now() + 280;
+      let previousGeometry = '';
+      let stableFrames = 0;
+
+      function restoreWhenStable() {
+        pendingRotation = 0;
+        if (ownToken !== token || portrait.matches || document.hidden) return;
+        const vv = window.visualViewport;
+        const usableHeight = Math.min(document.documentElement.clientHeight, vv?.height || innerHeight);
+        const rect = hero.getBoundingClientRect();
+        const geometry = [innerWidth, innerHeight, usableHeight, Math.round(rect.height)].join('/');
+        stableFrames = geometry === previousGeometry ? stableFrames + 1 : 0;
+        previousGeometry = geometry;
+        const fits = compact.matches && getComputedStyle(heroContent).display === 'grid'
+          && (!vv || Math.abs(vv.scale - 1) < .01)
+          && rect.height <= usableHeight + 1;
+        if (fits && stableFrames >= 1) {
+          const top = Math.max(0, Math.round(scrollY + rect.top));
+          if (Math.abs(scrollY - top) > 1) scrollTo({ top, behavior: 'instant' });
+          return;
+        }
+        // Browser controls and reflow can settle over several frames. Never
+        // snap after the brief rotation window or after a new user interaction.
+        if (performance.now() < deadline) pendingRotation = requestAnimationFrame(restoreWhenStable);
+      }
+      pendingRotation = requestAnimationFrame(restoreWhenStable);
+    }
+
+    rememberPortraitPosition();
+    addEventListener('scroll', rememberPortraitPosition, { passive: true });
+    addEventListener('resize', rememberPortraitPosition, { passive: true });
+    addEventListener('pageshow', rememberPortraitPosition, { passive: true });
+    portrait.addEventListener('change', orientationChanged);
+    for (const type of ['pointerdown', 'touchstart', 'wheel', 'keydown']) {
+      addEventListener(type, cancelRotation, { passive: true, capture: true });
+    }
+  }
+
   window.__PROAI_HOME_GOLDEN_R12 = Object.freeze({
     cleanShell: true,
     connectedCount: document.querySelectorAll('[data-connected-system]').length,

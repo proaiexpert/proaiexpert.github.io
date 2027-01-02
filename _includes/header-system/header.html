@@ -30,9 +30,18 @@
     </a>
 
     <nav class="site-header__nav" aria-label="{{ header_nav.aria_label }}" id="site-header-navigation-{{ header_lang }}">
+      {% if header_current == 'home' and page.url == header_home %}
+      <a class="site-header__nav-link" href="{{ header_home }}" aria-current="page">{% if header_lang == 'ru' %}Главная{% else %}Home{% endif %}</a>
+      {% assign home_order = 'ai-systems,websites-branding,case-studies,insights,about,contact' | split: ',' %}
+      {% for key in home_order %}
+      {% assign item = header_nav.items | where: "key", key | first %}
+      <a class="site-header__nav-link" href="{{ item.url }}">{{ item.label }}</a>
+      {% endfor %}
+      {% else %}
       {% for item in header_nav.items %}
       <a class="site-header__nav-link{% if item.mobile_only %} site-header__nav-link--mobile-only{% endif %}{% if item.key == header_current %} is-active{% endif %}" href="{{ item.url }}"{% if item.key == header_current %} aria-current="page"{% endif %}>{{ item.label }}</a>
       {% endfor %}
+      {% endif %}
       <a class="site-header__mobile-cta" href="{{ header_cta.url }}">{{ header_cta.label }}</a>
     </nav>
 
